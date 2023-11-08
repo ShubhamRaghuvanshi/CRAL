@@ -134,7 +134,9 @@ subroutine compute_clump_properties(xx)
      plevel=peak_cell_level(ipeak)
      dx=0.5D0**plevel
      xcell(1:ndim)=(xg(grid,1:ndim)+xc(ind,1:ndim)*dx-skip_loc(1:ndim))*scale
-     call true_max(xcell(1),xcell(2),xcell(3),plevel)
+     !sinktest 
+     !call true_max(xcell(1),xcell(2),xcell(3),plevel)
+     !sinktest 
      peak_pos(ipeak,1:3)=xcell(1:3)
   end do
   call build_peak_communicator
@@ -877,7 +879,8 @@ end subroutine allocate_peak_patch_arrays
 !################################################################
 subroutine deallocate_all
   use clfind_commons
-  use amr_commons, only:smbh
+  !use amr_commons, only:smbh
+  use amr_commons
   use sparse_matrix
   implicit none
 

@@ -54,7 +54,17 @@ subroutine backup_part(filename, filename_desc)
   write(unit_out) ncpu
   write(unit_out) ndim
   write(unit_out) npart
+  !tracer 
+#ifdef MC_tracer
+  if (MC_tracer) then
+     write(unit_out) localseed, tracer_seed
+  else
+     write(unit_out) localseed
+  end if
+#else
   write(unit_out) localseed
+#endif  
+  !tracer      
   write(unit_out) nstar_tot
   write(unit_out) mstar_tot
   write(unit_out) mstar_lost
@@ -85,10 +95,24 @@ subroutine backup_part(filename, filename_desc)
   ! Write mass
   ipart = 0
   do i = 1, npartmax
-     if (levelp(i) > 0) then
-        ipart = ipart+1
+    if (levelp(i) > 0) then
+      ipart = ipart+1
+      !tracer 
+#ifdef MC_tracer
+      if (MC_tracer) then 
+        if (is_tracer(typep(i))) then
+          xdp(ipart) = tracer_mass
+        else
+          xdp(ipart) = mp(i)
+        endif
+      else
         xdp(ipart) = mp(i)
-     end if
+      endif       
+#else  
+      !tracer 
+      xdp(ipart) = mp(i)
+#endif 
+    end if
   end do
   call generic_dump("mass", ivar, xdp, unit_out, dump_info, unit_info)
   deallocate(xdp)
@@ -156,60 +180,124 @@ subroutine backup_part(filename, filename_desc)
 
   ! Write birth epoch
   if (star .or. sink) then
-     allocate(xdp(1:npart))
-     ipart = 0
-     do i = 1, npartmax
+    allocate(xdp(1:npart))
+    ipart = 0
+    do i = 1, npartmax
+      if (levelp(i) > 0) then
+        ipart = ipart+1
+        xdp(ipart) = tp(i)
+      end if
+    end do
+    call generic_dump("birth_time", ivar, xdp, unit_out, dump_info, unit_info)
+
+    !sd
+    !#ifdef SINKTEST
+    !     ! BEGIN SD PATCH----------------------------------------------------!SD
+    ! if(write_stellar_densities) then
+    !    ! Write gas density at birth
+    !    ipart=0
+    !    do i=1,npartmax
+    !       if(levelp(i)>0)then
+    !          ipart=ipart+1
+    !          xdp(ipart)=st_n_tp(i)
+    !       end if
+    !    end do
+    !    call generic_dump("birth_density", ivar, xdp, unit_out, dump_info, unit_info)
+    !    ! Write gas density at SN
+    !    ipart=0
+    !    do i=1,npartmax
+    !       if(levelp(i)>0)then
+    !          ipart=ipart+1
+    !          xdp(ipart)=st_n_SN(i)
+    !       end if
+    !    end do
+    !    call generic_dump("sn_density", ivar, xdp, unit_out, dump_info, unit_info)
+    !    ! Write SN energy injected
+    !    ipart=0
+    !    do i=1,npartmax
+    !       if(levelp(i)>0)then
+    !          ipart=ipart+1
+    !          xdp(ipart)=st_e_SN(i)
+    !       end if
+    !    end do
+    !    call generic_dump("sn_energy", ivar, xdp, unit_out, dump_info, unit_info)
+    ! endif
+    ! ! END SD PATCH------------------------------------------------------!SD
+    !#endif 
+    !sd
+
+    ! Write metallicity
+    if (metal) then
+      ipart = 0
+      do i = 1, npartmax
         if (levelp(i) > 0) then
-           ipart = ipart+1
-           xdp(ipart) = tp(i)
+          ipart = ipart+1
+          xdp(ipart) = zp(i)
         end if
-     end do
-     call generic_dump("birth_time", ivar, xdp, unit_out, dump_info, unit_info)
-     ! Write metallicity
-     if (metal) then
-        ipart = 0
-        do i = 1, npartmax
-           if (levelp(i) > 0) then
-              ipart = ipart+1
-              xdp(ipart) = zp(i)
-           end if
+      end do
+    
+      call generic_dump("metallicity", ivar, xdp, unit_out, dump_info, unit_info)
+      if(is_oxygen) then
+        ! write second metals variable
+        ipart=0
+        do i=1,npartmax
+          if(levelp(i)>0)then
+            ipart=ipart+1
+            xdp(ipart)=zp_ox(i)
+          end if
         end do
-        call generic_dump("metallicity", ivar, xdp, unit_out, dump_info, unit_info)
-        if(is_oxygen) then
-           ! write second metals variable
-           ipart=0
-           do i=1,npartmax
-              if(levelp(i)>0)then
-                 ipart=ipart+1
-                 xdp(ipart)=zp_ox(i)
-              end if
-           end do
-           call generic_dump("metallicityII", ivar, xdp, unit_out, dump_info, unit_info)
-        endif
-     end if ! if metal
-     ! Write initial mass
-     ipart = 0
-     do i = 1, npartmax
-        if (levelp(i) > 0) then
-           ipart = ipart+1
-           xdp(ipart) = mp0(i)
-        end if
-     end do
-     call generic_dump("imass", ivar, xdp, unit_out, dump_info, unit_info)
-     deallocate(xdp)
+        call generic_dump("metallicityII", ivar, xdp, unit_out, dump_info, unit_info)
+      endif
+    end if ! if metal
+
+    ! Write initial mass
+    ipart = 0
+    do i = 1, npartmax
+      if (levelp(i) > 0) then
+        ipart = ipart+1
+        xdp(ipart) = mp0(i)
+      end if
+    end do
+    call generic_dump("imass", ivar, xdp, unit_out, dump_info, unit_info)
+    deallocate(xdp)
+
 #ifdef NTRACEGROUPS
-     allocate(ll(1:npart))
-     ipart=0
-     do i = 1, npartmax
-        if (levelp(i) > 0) then
-           ipart=ipart+1
-           ll(ipart) = ptracegroup(i)
-        end if
-     end do
-     call generic_dump("tracegroup", ivar, ll, unit_out, dump_info, unit_info)
-     deallocate(ll)
+    allocate(ll(1:npart))
+    ipart=0
+    do i = 1, npartmax
+      if (levelp(i) > 0) then
+        ipart=ipart+1
+        ll(ipart) = ptracegroup(i)
+      end if
+    end do
+    call generic_dump("tracegroup", ivar, ll, unit_out, dump_info, unit_info)
+    deallocate(ll)
 #endif
   end if
+
+  !tracer 
+#ifdef MC_tracer
+  if (MC_tracer) then
+    ! Dump particle pointer
+    allocate(ll(1:npart))
+    ! Get the idp of the stars on which tracers are attached
+    ipart = 0
+    do i = 1, npartmax
+      if (levelp(i) > 0) then
+        ipart = ipart + 1
+        ! For star tracers, store the id of the star instead of local index
+        if (is_star_tracer(typep(i))) then
+          ll(ipart) = idp(partp(i))
+        else ! store the relative location
+          ll(ipart) = partp(i)
+        end if
+      end if
+    end do
+    call generic_dump("partp", ivar, ll, unit_out, dump_info, unit_info)
+    deallocate(ll)
+  end if
+#endif 
+  !tracer 
 
   close(unit_out)
   if (myid == 1) close(unit_info)

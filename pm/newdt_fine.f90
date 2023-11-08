@@ -23,6 +23,18 @@ subroutine newdt_fine(ilevel)
   !-----------------------------------------------------------
   integer::igrid,jgrid,ipart,jpart
   integer::npart1,ip,i
+  !sinktest
+#ifdef SINKTEST
+  integer::isink,idim
+  real(dp)::dx,dx_loc,nx_loc,scale
+  real(dp)::vsink2,vsink_max
+#endif  
+  !sinktest 
+  !tracer 
+#ifdef MC_tracer
+  logical :: ok
+#endif 
+  !tracer 
   integer,dimension(1:nvector),save::ind_part
   real(kind=8)::dt_loc,dt_all,ekin_loc,ekin_all
   real(dp)::tff,fourpi,threepi2,aexp_next,dt_levelmin,dt_want
@@ -46,16 +58,50 @@ subroutine newdt_fine(ilevel)
   if(poisson.and.gravity_type<=0)then
      fourpi=4.0d0*pi
      if(cosmo)fourpi=1.5d0*omega_m*aexp
-     if (sink)then
-        tff=sqrt(threepi2/8/fourpi/(rho_max(ilevel)+rho_sink_tff(ilevel)))
-     else
-        tff=sqrt(threepi2/8/fourpi/(rho_max(ilevel)+smallr))
-     end if
+
+  !sinktest     
+#ifdef SINKTEST     
+  if (sink)then
+    tff=sqrt(threepi2/8/fourpi/(rho_max(ilevel)+rho_sink_tff(ilevel)))
+  else
+    tff=sqrt(threepi2/8/fourpi/(rho_max(ilevel)+smallr))
+  end if
+#else      
+  tff=sqrt(threepi2/8/fourpi/(rho_max(ilevel)+smallr))
+#endif 
+  !sinktest 
+
+
      dtnew(ilevel)=MIN(dtnew(ilevel),courant_factor*tff)
   end if
   if(cosmo)then
      dtnew(ilevel)=MIN(dtnew(ilevel),0.1d0/hexp)
   end if
+
+  !sinktest 
+#ifdef SINKTEST
+  ! Check sink velocity
+  if(sink)then
+    dx=0.5d0**ilevel
+    nx_loc=dble(icoarse_max-icoarse_min+1)
+    scale=boxlen/nx_loc
+    dx_loc=dx*scale
+    vsink_max=0d0
+    do isink=1,nsink
+      if(.not. new_born(isink))then
+        vsink2=0d0
+        do idim=1,ndim
+          vsink2=vsink2+vsink(isink,idim)**2
+        end do
+        vsink_max=MAX(vsink_max,sqrt(vsink2))
+      endif
+    end do
+    if(vsink_max.GT.0d0)then
+      dtnew(ilevel)=MIN(dtnew(ilevel),courant_factor*dx_loc/vsink_max)
+    endif
+  endif
+#endif 
+  !sinktest 
 
 #ifdef ATON
   ! Maximum time step for ATON
@@ -79,35 +125,45 @@ subroutine newdt_fine(ilevel)
 
   if(pic) then
 
-     dt_all=dtnew(ilevel); dt_loc=dt_all
-     ekin_all=0; ekin_loc=0
+    dt_all=dtnew(ilevel); dt_loc=dt_all
+    ekin_all=0; ekin_loc=0
 
-     ! Compute maximum time step on active region
-     if(numbl(myid,ilevel)>0)then
-        ! Loop over grids
-        ip=0
-        igrid=headl(myid,ilevel)
-        do jgrid=1,numbl(myid,ilevel)
-           npart1=numbp(igrid)   ! Number of particles in the grid
-           if(npart1>0)then
-              ! Loop over particles
-              ipart=headp(igrid)
-              do jpart=1,npart1
-                 ip=ip+1
-                 ind_part(ip)=ipart
-                 if(ip==nvector)then
-                    call newdt2(ind_part,dt_loc,ekin_loc,ip,ilevel)
-                    ip=0
-                 end if
-                 ipart=nextp(ipart)    ! Go to next particle
-              end do
-              ! End loop over particles
-           end if
-           igrid=next(igrid)   ! Go to next grid
-        end do
-        ! End loop over grids
-        if(ip>0)call newdt2(ind_part,dt_loc,ekin_loc,ip,ilevel)
-     end if
+    ! Compute maximum time step on active region
+    if(numbl(myid,ilevel)>0)then
+      ! Loop over grids
+      ip=0
+      igrid=headl(myid,ilevel)
+      do jgrid=1,numbl(myid,ilevel)
+        npart1=numbp(igrid)   ! Number of particles in the grid
+        if(npart1>0)then
+          ! Loop over particles
+          ipart=headp(igrid)
+          do jpart=1,npart1
+            !tracer 
+#ifdef MC_tracer
+            if(is_not_tracer(typep(ipart))) then 
+#endif 
+            !tracer 
+            ip=ip+1
+            ind_part(ip)=ipart
+            if(ip==nvector)then
+              call newdt2(ind_part,dt_loc,ekin_loc,ip,ilevel)
+              ip=0
+            end if
+            !tracer 
+#ifdef MC_tracer
+            endif
+#endif 
+            !tracer 
+            ipart=nextp(ipart)    ! Go to next particle
+          end do
+          ! End loop over particles
+        end if
+        igrid=next(igrid)   ! Go to next grid
+      end do
+      ! End loop over grids
+      if(ip>0)call newdt2(ind_part,dt_loc,ekin_loc,ip,ilevel)
+    end if
 
      ! Minimize time step over all cpus
 #ifndef WITHOUTMPI
@@ -155,6 +211,21 @@ subroutine newdt_fine(ilevel)
         dtnew(ilevel)=min(dtnew(ilevel),max(0.001*dtnew(ilevel),dt_want))
      endif
   endif
+
+  !sinktest 
+#ifdef SINKTEST
+  !Write sink file fine
+  if(output_finestep_sink)then
+    if(sink .and. nsink>0)then
+      if(ilevel==nlevelmax)then
+        call write_sink_fine
+      else if(numbtot(1,ilevel+1)==0)then
+        call write_sink_fine
+      endif
+    endif
+  endif
+#endif 
+  !sinktest   
 
 111 format('   Entering newdt_fine for level ',I2)
 

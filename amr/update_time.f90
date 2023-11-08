@@ -303,7 +303,7 @@ subroutine update_time(ilevel)
            write(*,*)'Total elapsed time:',ttend-ttstart
 #endif
         endif
-        call clean_end
+        call clean_finish  
      end if
 
   end if

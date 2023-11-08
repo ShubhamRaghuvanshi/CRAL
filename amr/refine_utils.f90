@@ -332,6 +332,12 @@ end subroutine make_grid_coarse
 subroutine refine_fine(ilevel)
   use amr_commons
   use mpi_mod
+  !tracer 
+#ifdef MC_tracer
+  use tracer_utils
+#endif 
+  !tracer 
+
   implicit none
 #ifndef WITHOUTMPI
   integer::info
@@ -446,8 +452,27 @@ subroutine refine_fine(ilevel)
                     ind_cell_tmp(icell)=ind_cell(i)
                  end if
               end do
+              !tracer 
+#ifdef MC_tracer
+              if (MC_tracer) then 
+                call pre_make_grid_fine_hook(ind_grid_tmp, ind_cell_tmp, ind, &
+                      & ilevel+1, ncreate_tmp, ibound, boundary_region)
+              end if 
+#endif 
+              !tracer 
+
               call make_grid_fine(ind_grid_tmp,ind_cell_tmp,ind, &
                    & ilevel+1,ncreate_tmp,ibound,boundary_region)
+
+              !tracer 
+#ifdef MC_tracer
+              if (MC_tracer) then 
+                call post_make_grid_fine_hook(ind_grid_tmp, ind_cell_tmp, ind, &
+                      & ilevel+1, ncreate_tmp, ibound, boundary_region)
+              end if 
+#endif 
+              !tracer 
+
            end if
         end do
      end do
@@ -524,7 +549,21 @@ subroutine refine_fine(ilevel)
                     ind_cell_tmp(icell)=ind_cell(i)
                  end if
               end do
+              !tracer 
+#ifdef MC_tracer
+              if(MC_tracer) then 
+              call pre_kill_grid_hook(ind_cell_tmp,ilevel+1,nkill_tmp,ibound,boundary_region)
+              endif 
+#endif   
+              !tracer 
               call kill_grid(ind_cell_tmp,ilevel+1,nkill_tmp,ibound,boundary_region)
+              !tracer 
+#ifdef MC_tracer
+              if(MC_tracer) then 
+              call post_kill_grid_hook(ind_cell_tmp,ilevel+1,nkill_tmp,ibound,boundary_region)
+              endif 
+#endif   
+              !tracer 
            end if
         end do  ! End loop over cells
      end do

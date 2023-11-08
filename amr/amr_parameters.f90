@@ -66,6 +66,7 @@ module amr_parameters
 #endif
   integer,parameter::twotondim=2**ndim
   integer,parameter::threetondim=3**ndim
+  
   integer,parameter::twondim=2*ndim
 
   ! Vectorization parameter
@@ -91,7 +92,7 @@ module amr_parameters
   logical::static_dm=.false.                      ! Static mode for dm only activated
   logical::static_gas=.false.                     ! Static mode for gas only activated
   logical::static_stars=.false.                   ! Static mode for stars only activated
-  logical::tracer  =.false.                       ! Tracer particles activated
+  !logical::tracer  =.false.                       ! Tracer particles activated
   logical::lightcone=.false.                      ! Enable lightcone generation
   logical::clumpfind=.false.                      ! Enable clump finder
   logical::aton=.false.                           ! Enable ATON coarse grid radiation transfer
@@ -149,7 +150,7 @@ module amr_parameters
   real(dp)::aexp   =1                             ! Current expansion factor
   real(dp)::hexp   =0                             ! Current Hubble parameter
   real(dp)::texp   =0                             ! Current proper time
-  real(dp)::n_sink = -1                           ! Sink particle density threshold in H/cc
+!  real(dp)::n_sink = -1                           ! Sink particle density threshold in H/cc
   real(dp)::rho_sink = -1                         ! Sink particle density threshold in g/cc
   real(dp)::d_sink = -1                           ! Sink particle density threshold in user units
   real(dp)::m_star =-1                            ! Star particle mass in units of mass_sph
@@ -179,7 +180,7 @@ module amr_parameters
   real(dp)::a_spec =1                             ! Slope of the UV spectrum
   real(dp)::beta_fix=0                            ! Pressure fix parameter
   real(dp)::kappa_IR=0                            ! IR dust opacity
-  real(dp)::ind_rsink=4                           ! Number of cells defining the radius of the sphere where AGN feedback is active
+!  real(dp)::ind_rsink=4                           ! Number of cells defining the radius of the sphere where AGN feedback is active
   real(dp)::ir_eff=0.75d0                         ! efficiency of the IR feedback (only when ir_feedback=.true.)
   real(dp)::sf_trelax=0                           ! Relaxation time for star formation (cosmo=.false. only)
   real(dp)::sf_tdiss=0                            ! Dissipation timescale for subgrid turbulence in units of turbulent crossing time
@@ -198,8 +199,6 @@ module amr_parameters
   logical ::metal=.false.
   logical ::haardt_madau=.false.
   logical ::delayed_cooling=.false.
-  logical ::smbh=.false.
-  logical ::agn=.false.
   logical ::use_proper_time=.false.
   logical ::convert_birth_times=.false.           ! Convert stellar birthtimes: conformal -> proper
   logical ::ir_feedback=.false.                   ! Activate ir feedback from accreting sinks
@@ -427,5 +426,86 @@ module amr_parameters
   logical ::fbsafety=.false.
   logical ::is_oxygen=.false.
    
+  !tracer   
+#ifdef MC_tracer   
+  !tracer_params 
+  logical::MC_tracer = .false. ! Tracer using Monte Carlo
+  !tracer_params
+#endif 
+  logical::tracer  =.false.   ! Tracer particles activated
+  !tracer 
+
+  !sinktest 
+#ifdef SINKTEST
+  !run_params
+  logical::read_ic_sink=.true. !Read init_sink if available
+  logical::sinkprops=.false.  ! Write sink properties at each coarse step
+  !run_params
+
+  !movie_params
+  integer::follow_sink=0   !Id of the sink to follow throughout the simulation
+  !movie_params
+
+  !sink_params
+  logical ::agn=.false.
+  logical ::smbh=.false.
+  logical ::sink_AGN=.false.  ! Activate AGN feedback on sink particles
+  logical ::bondi=.true.      ! Activate Bondi accretion onto sink particle
+  logical ::drag=.false.      ! Activate drag force
+  logical ::spin_bh=.true.
+  logical ::force_exact_mseed=.false. ! Enforce Mass Criterion (MT)
+  logical ::bhspinmerge=.true.
+  logical ::vrel_merge=.true.
+  logical ::random_jet=.false.
+  logical ::mad_jet=.false.
+  logical ::selfgrav=.true.
+  real(dp)::Mseed  =1.0d5     ! Mass of the initial sink particle in solar mass
+  real(dp)::n_sink = -1       ! Sink particle density threshold in H/cc
+  real(dp)::eAGN_K =1d0       ! AGN energy efficiency in Radio mode
+  real(dp)::eAGN_T =0.15d0    ! AGN energy efficiency in Quasar mode
+  real(dp)::X_floor=1.0d-2    ! radio/quasar floor
+  real(dp)::boost_acc=2.0d0   ! Boost power factor for the accretion rate
+  real(dp)::boost_drag=2.0d0  ! Boost power factor for drag force
+  real(dp)::T2maxAGN=1d10     ! Maximum temperature allowed after AGN energy input
+  real(dp)::TAGN   =0.0d0     ! AGN temperature floor for energy release in Quasar mode
+  real(dp)::mloadAGN=1d2      ! Mass loading factor of the jet
+  real(dp)::f_bondi=1d0       ! Fraction of the Bondi rate
+  real(dp)::ind_rsink=4       ! Number of cells defining the radius of the sphere where AGN feedback is active
+  real(dp)::rAGN   =0.0D0     ! AGN superbubble radius in kpc
+  real(dp)::r_gal  =1.0d2     ! SMBH sphere radius of influence in kpc
+  real(dp)::rmerge=1.0d0      ! Number of dx_min to allow for BH coalescence
+  real(dp)::sigmav_max=10d15  ! Maximum relative velocity in the Bondi accretion rate in kpc
+  real(dp)::star_ratio_floor=0.25d0
+  logical ::drag_part = .false. !activate the friction from stars/DM (HP)
+  integer ::df_ncells=4     ! number of cells for DF 
+  real(dp)::d_boost=1       ! Density for boost Booth and Schaye (HP)
+  logical ::no_accretion=.false. ! with grow_jeans=.false. remove BH accretion (HP)
+  logical ::fix_smbh_position=.false.         ! Allows the sink particle to be fixed relative to the box
+  logical ::eddington_limit=.true.           ! Switch for Eddington limit for the smbh case
+  real(dp)::jetfrac=0.0d0     ! Fraction of accreted mass before releasing jet AGN energy
+  logical ::maximum_accretion=.false.  !Accrete all gas within the BH's accretion region. 
+  logical ::finestep_AGN=.false.  !Activate AGN feedback on the fine timestep. needs sink_AGN=.true.
+  logical::point_mass_sink=.false.          ! deposit the mass on central sink for gravity 
+  logical::output_finestep_sink=.true.     !write finestep sink information
+  logical ::accrete_momentum=.true.           ! Whether the BH accretes momentum or not
+  integer::ir_cloud=4                        ! Radius of cloud region in unit of grid spacing (i.e. the ACCRETION RADIUS)
+  !sink_params
+
+  real(dp)::f_ekAGN=1.0D0     ! AGN kinetic energy fraction (only between 0 and 1)
+  real(dp)::maxspin=0.998_dp  ! Maximum spin amplitude
+  logical ::force_accretion=.false. ! Enforce Eddington-capped accretion (MT)
+
+#endif 
+  !sinktest 
+
+!  real(dp)::del_jeans=0.d0    ! Gas density contrast to trigger Jeans-based refinement criterion
+!  real(dp)::dens_jeans=0.d0   ! Gas density threshold trigger Jeans-based refinement criterion
+!  real(dp)::zdmax=-1d0        ! Maximum allowed dust ratio
+!  logical ::dust=.false.
+!  logical ::metal_gasonly=.false.  ! Only count gas-phase metals for cooling
+!  character(LEN=20)::sticking_coef='chaabouni'
+!  logical ::sn_IC=.false.     ! Allow SN from initial stars (MT: only with dice)
+
+
 
 end module amr_parameters

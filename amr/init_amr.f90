@@ -262,6 +262,7 @@ subroutine init_amr
 #endif
 
      ilun=myid+103
+     !ilun=myid+10
      call title(nrestart,nchar)
 
      if(IOGROUPSIZEREP>0)then

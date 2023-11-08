@@ -92,6 +92,20 @@ subroutine star_formation(ilevel)
   integer ,dimension(1:1000),save              :: idx3icell
 #endif
 
+  !tracer 
+#ifdef MC_tracer
+  ! MC Tracer patch
+  integer :: nattach, ip, ipart
+  real(dp) :: delta_m_over_m
+  logical, dimension(1:nvector), save :: tok
+  integer, dimension(1:nvector), save :: itracer, istar_tracer
+  real(dp), dimension(1:nvector, 1:3), save :: xstar
+  real(dp), dimension(1:nvector), save :: proba
+  logical :: move_tracer
+  ! End MC Tracer patch
+#endif 
+  !tracer 
+
   if(numbtot(1,ilevel)==0) return
   if(.not. hydro)return
   if(ndim.ne.3)return
@@ -185,6 +199,17 @@ subroutine star_formation(ilevel)
      fstar_min  = mstar_nsn/mstar
      if(myid==1) write(*,*) ">>>TKNOTE: Mstar,min,eta,N_SN,M_SN=",mstar_nsn*scale_msun,fstar_min,eta_sn,nsn2mass,M_SNII
   endif
+
+  !tracer 
+#ifdef MC_tracer
+  ! MC Tracer patch
+  if(MC_tracer) then 
+    tok = .false.
+    nattach = 0
+  endif 
+  ! End MC Tracer patch
+#endif 
+  !tracer 
 
   ! Initial star particle mass
   if(m_star < 0d0)then
@@ -694,29 +719,96 @@ subroutine star_formation(ilevel)
 
         ! Modify gas density according to mass depletion
         do i=1,ngrid
-           if(flag2(ind_cell(i))>0)then
-              n=flag2(ind_cell(i))
-              d=uold(ind_cell(i),1)
-              ! for PopIII stars
-              mstar1 = mstar
-#ifdef POP3
-              if(pop3)then
-                 if(ind_cell(i).eq.idx3icell(idx3))then
-                    mstar1 = mass_pop3(idx3)
-                    idx3 = idx3 + 1
-                 endif
-              endif
-#endif
-              dstar = mstar1/vol_loc
+          if(flag2(ind_cell(i))>0)then
+            n=flag2(ind_cell(i))
+            d=uold(ind_cell(i),1)
+            ! for PopIII stars
+            mstar1 = mstar
 
-              uold(ind_cell(i),1)=max(d-n*dstar*(1.0d0+f_w),0.5d0*(d-n*dstar))
-           endif
+#ifdef POP3
+            if(pop3)then
+              if(ind_cell(i).eq.idx3icell(idx3))then
+                mstar1 = mass_pop3(idx3)
+                idx3 = idx3 + 1
+              endif
+            endif
+#endif
+            dstar = mstar1/vol_loc
+            uold(ind_cell(i),1)=max(d-n*dstar*(1.0d0+f_w),0.5d0*(d-n*dstar))
+          endif
         end do
 
+        !tracer    
+#ifdef MC_tracer
+        if(MC_tracer) then  
+          dstar=mstar/vol_loc
+          do i=1,nnew
+            n=flag2(ind_cell_new(i))
+            d=uold(ind_cell_new(i),1)
+            if(mechanical_feedback==0) then
+              delta_m_over_m = min(n*dstar*(1.0+f_w), 0.5_dp*d) / d
+              !uold(ind_cell_new(i),1)=max(d-n*dstar*(1.0+f_w), 0.5*d)
+            else
+              delta_m_over_m = n*dstar / d
+              !uold(ind_cell_new(i),1)=d-n*dstar
+            end if
+
+            ! Loop over particles in grid
+            ipart = headp(ind_grid_new(i))
+
+            ! Get star location
+            x=xp(ind_part(i), 1)
+            y=xp(ind_part(i), 2)
+            z=xp(ind_part(i), 3)
+
+            do ip = 1, numbp(ind_grid_new(i))
+              ! Keep only *UNMOVED* tracer particles attached to cell containing new stars
+              move_tracer = (is_gas_tracer(typep(ipart)) .and. partp(ipart) == ind_cell_new(i))
+              if (move_tracer) then
+                nattach = nattach + 1
+                tok(nattach)          = move_tracer
+                itracer(nattach)      = ipart
+                istar_tracer(nattach) = ind_part(i)
+                proba(nattach)        = delta_m_over_m
+                ! The star tracers are moved in the move fine routine
+                ! This here is just to give a non exact yet approximative location
+                ! for the tracer
+                xstar(nattach, 1)     = x
+                xstar(nattach, 2)     = y
+                xstar(nattach, 3)     = z
+              end if
+
+              if (nattach == nvector) then
+                call tracer2star(itracer, proba, xstar, istar_tracer, nattach)
+                nattach = 0
+                tok = .false.
+                itracer = 0
+                istar_tracer = 0
+                proba = 0
+                xstar = 0
+              end if
+              ipart = nextp(ipart)
+            end do      
+          end do !nnew
+        endif 
+#endif 
+        !tracer 
      end do
      ! End loop over cells
   end do
   ! End loop over grids
+
+  !tracer 
+#ifdef MC_tracer
+  if(MC_tracer) then 
+    ! Empty tracer part cache
+    if (MC_tracer .and. nattach > 0) then
+      call tracer2star(itracer, proba, xstar, istar_tracer, nattach)
+      nattach = 0
+    end if
+  endif 
+#endif 
+  !tracer 
 
   !---------------------------------------------------------
   ! Convert hydro variables back to conservative variables
@@ -1548,3 +1640,57 @@ end subroutine pop3_mass_random
 !##############################################################
 !##############################################################
 !##############################################################
+!tracer 
+#ifdef MC_tracer
+subroutine tracer2star(ind_tracer, proba, xstar, istar, nattach)
+  use amr_commons
+  use random
+  use pm_commons
+  implicit none
+
+  integer, intent(in) :: nattach
+  integer, dimension(1:nvector), intent(in) :: ind_tracer, istar
+  real(dp), dimension(1:nvector), intent(in) :: proba
+  real(dp), dimension(1:nvector, 1:3), intent(in) :: xstar
+
+  logical, dimension(1:nvector), save :: attach = .false.
+  integer :: i, idim, n
+  real(dp) :: r
+
+  n = 0
+  do i = 1, nattach
+     call ranf(tracer_seed, r)
+     attach(i) = r < proba(i)
+  end do
+
+  ! Change particle pointer and kind
+  do i = 1, nattach
+     if (attach(i)) then
+        n = n + 1
+        partp(ind_tracer(i)) = istar(i)
+        ! Tag particle with star id
+        partp(ind_tracer(i)) = istar(i)
+        typep(ind_tracer(i))%family = FAM_TRACER_STAR
+     end if
+  end do
+
+  ! Change particle location
+  do idim = 1, ndim
+     do i = 1, nattach
+        if (attach(i)) then
+           xp(ind_tracer(i), idim) = xstar(i, idim)
+        end if
+     end do
+  end do
+
+  ! Save state of the particle
+  do i = 1, nattach
+     if (attach(i)) then
+        ! Set move_flag to 1 to prevent further move
+        move_flag(ind_tracer(i)) = 1
+     end if
+  end do
+
+end subroutine tracer2star
+#endif 
+!tracer 

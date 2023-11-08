@@ -67,20 +67,24 @@ subroutine init_tree
   ! Periodic box
   !--------------
   do idim=1,ndim
-     do ipart=1,npart
-        if(xp(ipart,idim)/scale+skip_loc(idim)<0.0d0) &
-             & xp(ipart,idim)=xp(ipart,idim)+(xbound(idim)-skip_loc(idim))*scale
-        if(xp(ipart,idim)/scale+skip_loc(idim)>=xbound(idim)) &
-             & xp(ipart,idim)=xp(ipart,idim)-(xbound(idim)-skip_loc(idim))*scale
-     end do
-     if(sink)then
-        do ipart=1,nsink
-           if(xsink(ipart,idim)/scale+skip_loc(idim)<0.0d0) &
-                & xsink(ipart,idim)=xsink(ipart,idim)+(xbound(idim)-skip_loc(idim))*scale
-           if(xsink(ipart,idim)/scale+skip_loc(idim)>=xbound(idim)) &
-                & xsink(ipart,idim)=xsink(ipart,idim)-(xbound(idim)-skip_loc(idim))*scale
-        end do
-     endif
+    do ipart=1,npart
+      if(xp(ipart,idim)/scale+skip_loc(idim)<0.0d0) &
+        & xp(ipart,idim)=xp(ipart,idim)+(xbound(idim)-skip_loc(idim))*scale
+      if(xp(ipart,idim)/scale+skip_loc(idim)>=xbound(idim)) &
+        & xp(ipart,idim)=xp(ipart,idim)-(xbound(idim)-skip_loc(idim))*scale
+    end do
+    !sinktest     
+#ifdef SINKTEST     
+    if(sink)then
+      do ipart=1,nsink
+        if(xsink(ipart,idim)/scale+skip_loc(idim)<0.0d0) &
+          & xsink(ipart,idim)=xsink(ipart,idim)+(xbound(idim)-skip_loc(idim))*scale
+        if(xsink(ipart,idim)/scale+skip_loc(idim)>=xbound(idim)) &
+          & xsink(ipart,idim)=xsink(ipart,idim)-(xbound(idim)-skip_loc(idim))*scale
+      end do
+    endif
+#endif 
+    !sinktest     
   end do
 
   !----------------------------------
@@ -145,12 +149,14 @@ subroutine init_tree
      call merge_tree_fine(ilevel)
   end do
 
-#if NDIM==3
-  if(sink)then
-     call kill_entire_cloud(1)
-     call create_cloud_from_sink
-  endif
-#endif
+!sinktest
+!#if NDIM==3
+!  if(sink)then
+!     call kill_entire_cloud(1)
+!     call create_cloud_from_sink
+!  endif
+!#endif
+!sinktest
 
   ! Sort particles down to levelmin
   do ilevel=1,levelmin-1
@@ -240,17 +246,21 @@ subroutine make_tree_fine(ilevel)
   end do
   ! End loop over cpus
 
+  !sinktest 
+#ifdef SINKTEST    
   ! Periodic boundaries
   if(sink)then
-     do idim=1,ndim
-        do ipart=1,nsink
-           if(xsink(ipart,idim)/scale+skip_loc(idim)<0.0d0) &
-                & xsink(ipart,idim)=xsink(ipart,idim)+(xbound(idim)-skip_loc(idim))*scale
-           if(xsink(ipart,idim)/scale+skip_loc(idim)>=xbound(idim)) &
-                & xsink(ipart,idim)=xsink(ipart,idim)-(xbound(idim)-skip_loc(idim))*scale
-        end do
-     end do
+    do idim=1,ndim
+      do ipart=1,nsink
+        if(xsink(ipart,idim)/scale+skip_loc(idim)<0.0d0) &
+          & xsink(ipart,idim)=xsink(ipart,idim)+(xbound(idim)-skip_loc(idim))*scale
+        if(xsink(ipart,idim)/scale+skip_loc(idim)>=xbound(idim)) &
+          & xsink(ipart,idim)=xsink(ipart,idim)-(xbound(idim)-skip_loc(idim))*scale
+      end do
+    end do
   endif
+#endif 
+  !sinktest   
 
 111 format('   Entering make_tree_fine for level ',I2)
 
@@ -649,6 +659,15 @@ subroutine virtual_tree_fine(ilevel)
   integer,dimension(1:nvector),save::ind_part,ind_list,ind_com
 #endif
 
+  !tracer
+  integer::particle_data_width_int
+#ifdef MC_tracer
+  integer :: ipart2, jpart2
+  real(dp) :: dx, d2min, d2, x1(1:ndim), x2(1:ndim)
+  dx=0.5D0**ilevel
+#endif 
+  !tracer
+
   if(numbtot(1,ilevel)==0)return
   if(verbose)write(*,111)ilevel
 
@@ -657,6 +676,7 @@ subroutine virtual_tree_fine(ilevel)
 #endif
 
 #ifndef WITHOUTMPI
+
   ! Count particle sitting in virtual boundaries
   do icpu=1,ncpu
      reception(icpu,ilevel)%npart=0
@@ -668,16 +688,29 @@ subroutine virtual_tree_fine(ilevel)
   end do
 
   ! Calculate how many particle properties are being transferred
+
+  !tracer
+  ! igrid, level, id, families
+  particle_data_width_int=4
+#ifdef MC_tracer
+  if (MC_tracer) then
+    ! Also send partp
+    particle_data_width_int = particle_data_width_int + 1
+  end if
+#endif
+  !tracer
+
   particle_data_width = twondim+1
   if(star.or.sink) then
-     particle_data_width=particle_data_width+1 ! tp
-     if(metal) then
-        particle_data_width=particle_data_width+1  !zp
-        if(is_oxygen) particle_data_width=particle_data_width+1 !zp_ox
-     endif
-     particle_data_width = particle_data_width + 1 ! Initial mass
+    particle_data_width=particle_data_width+1 ! tp
+    if(metal) then
+      particle_data_width=particle_data_width+1  !zp
+      if(is_oxygen) particle_data_width=particle_data_width+1 !zp_ox
+    endif
+    particle_data_width = particle_data_width + 1 ! Initial mass
+
 #ifdef NTRACEGROUPS
-     particle_data_width = particle_data_width + 1
+    particle_data_width = particle_data_width + 1
 #endif
   endif
 
@@ -685,44 +718,82 @@ subroutine virtual_tree_fine(ilevel)
   particle_data_width=particle_data_width+1
 #endif
 
+  !sinktest
+  !#ifdef SINKTEST
+  !if(write_stellar_densities) particle_data_width = particle_data_width + 3
+  !#endif 
+  !if(use_initial_mass) particle_data_width = particle_data_width + 1
+  !sinktest
+
   ! Allocate communication buffer in emission
   do icpu=1,ncpu
-     ncache=reception(icpu,ilevel)%npart
-     if(ncache>0)then
-        ! Allocate reception buffer
-        allocate(reception(icpu,ilevel)%fp(1:ncache,1:4))
-        allocate(reception(icpu,ilevel)%up(1:ncache,1:particle_data_width))
-     end if
+    ncache=reception(icpu,ilevel)%npart
+    if(ncache>0)then
+      ! Allocate reception buffer
+      !tracer
+      !allocate(reception(icpu,ilevel)%fp(1:ncache,1:4))
+      allocate(reception(icpu,ilevel)%fp(1:ncache,1:particle_data_width_int))
+      !tracer
+      allocate(reception(icpu,ilevel)%up(1:ncache,1:particle_data_width))
+    end if
   end do
+
+  !tracer
+#ifdef MC_tracer
+  if (MC_tracer) then
+    ! Use itmpp to store the index within communicator
+    ! Note: itmpp is also used in `sink_particle_tracer` for
+    ! `gas_tracers`, so there is no interference here.
+    do icpu=1,ncpu
+      if(reception(icpu,ilevel)%npart>0)then
+        ! Gather particles by vector sweeps
+        ipcom=0
+        do igrid=1,reception(icpu,ilevel)%ngrid
+          npart1=numbp(reception(icpu,ilevel)%igrid(igrid))
+          ipart =headp(reception(icpu,ilevel)%igrid(igrid))
+          ! Store index within communicator for stars
+          do jpart = 1, npart1
+            ipcom = ipcom+1
+            if (is_star(typep(ipart))) then
+              itmpp(ipart) = ipcom
+            end if
+            ipart = nextp(ipart)
+          end do
+        end do
+      end if
+    end do
+  end if
+#endif
+  !tracer
 
   ! Gather particle in communication buffer
   do icpu=1,ncpu
-     if(reception(icpu,ilevel)%npart>0)then
-     ! Gather particles by vector sweeps
-     ipcom=0
-     ip=0
-     do igrid=1,reception(icpu,ilevel)%ngrid
+    if(reception(icpu,ilevel)%npart>0)then
+      ! Gather particles by vector sweeps
+      ipcom=0
+      ip=0
+      do igrid=1,reception(icpu,ilevel)%ngrid
         npart1=numbp(reception(icpu,ilevel)%igrid(igrid))
         ipart =headp(reception(icpu,ilevel)%igrid(igrid))
         ! Loop over particles
         do jpart=1,npart1
-           ! Save next particle  <--- Very important !!!
-           next_part=nextp(ipart)
-           ip=ip+1
-           ipcom=ipcom+1
-           ind_com (ip)=ipcom
-           ind_part(ip)=ipart
-           ind_list(ip)=reception(icpu,ilevel)%igrid(igrid)
-           reception(icpu,ilevel)%fp(ipcom,1)=igrid
-           if(ip==nvector)then
-              call fill_comm(ind_part,ind_com,ind_list,ip,ilevel,icpu)
-              ip=0
-           end if
-           ipart=next_part  ! Go to next particle
+          ! Save next particle  <--- Very important !!!
+          next_part=nextp(ipart)
+          ip=ip+1
+          ipcom=ipcom+1
+          ind_com (ip)=ipcom
+          ind_part(ip)=ipart
+          ind_list(ip)=reception(icpu,ilevel)%igrid(igrid)
+          reception(icpu,ilevel)%fp(ipcom,1)=igrid
+          if(ip==nvector)then
+            call fill_comm(ind_part,ind_com,ind_list,ip,ilevel,icpu)
+            ip=0
+          end if
+          ipart=next_part  ! Go to next particle
         end do
-     end do
-     if(ip>0)call fill_comm(ind_part,ind_com,ind_list,ip,ilevel,icpu)
-     end if
+      end do
+      if(ip>0)call fill_comm(ind_part,ind_com,ind_list,ip,ilevel,icpu)
+    end if
   end do
 
   ! Communicate virtual particle number to parent cpu
@@ -730,61 +801,73 @@ subroutine virtual_tree_fine(ilevel)
 
   ! Allocate communication buffer in reception
   do icpu=1,ncpu
-     emission(icpu,ilevel)%npart=recvbuf(icpu)
-     ncache=emission(icpu,ilevel)%npart
-     if(ncache>0)then
-        ! Allocate reception buffer
-        allocate(emission(icpu,ilevel)%fp(1:ncache,1:4))
-        allocate(emission(icpu,ilevel)%up(1:ncache,1:particle_data_width))
-     end if
+    emission(icpu,ilevel)%npart=recvbuf(icpu)
+    ncache=emission(icpu,ilevel)%npart
+    if(ncache>0)then
+      ! Allocate reception buffer
+      !tracer
+      !allocate(emission(icpu,ilevel)%fp(1:ncache,1:4))
+      allocate(emission(icpu,ilevel)%fp(1:ncache,1:particle_data_width_int))
+      !tracer
+      allocate(emission(icpu,ilevel)%up(1:ncache,1:particle_data_width))
+    end if
   end do
 
   ! Receive particles
   countrecv=0
   do icpu=1,ncpu
-     ncache=emission(icpu,ilevel)%npart
-     if(ncache>0)then
-        buf_count=ncache*4
-        countrecv=countrecv+1
+    ncache=emission(icpu,ilevel)%npart
+    if(ncache>0)then
+      !tracer
+      !buf_count=ncache*4
+      buf_count=ncache*particle_data_width_int
+      !tracer
+      countrecv=countrecv+1
+
 #ifndef LONGINT
-        call MPI_IRECV(emission(icpu,ilevel)%fp,buf_count, &
+      call MPI_IRECV(emission(icpu,ilevel)%fp,buf_count, &
              & MPI_INTEGER,icpu-1,&
              & tagf,MPI_COMM_WORLD,reqrecv(countrecv),info)
 #else
-        call MPI_IRECV(emission(icpu,ilevel)%fp,buf_count, &
+      call MPI_IRECV(emission(icpu,ilevel)%fp,buf_count, &
              & MPI_INTEGER8,icpu-1,&
              & tagf,MPI_COMM_WORLD,reqrecv(countrecv),info)
 #endif
-        buf_count=ncache*particle_data_width
-        countrecv=countrecv+1
-        call MPI_IRECV(emission(icpu,ilevel)%up,buf_count, &
+
+      buf_count=ncache*particle_data_width
+      countrecv=countrecv+1
+      call MPI_IRECV(emission(icpu,ilevel)%up,buf_count, &
              & MPI_DOUBLE_PRECISION,icpu-1,&
              & tagu,MPI_COMM_WORLD,reqrecv(countrecv),info)
-     end if
+    end if
   end do
 
   ! Send particles
   countsend=0
   do icpu=1,ncpu
-     ncache=reception(icpu,ilevel)%npart
-     if(ncache>0)then
-        buf_count=ncache*4
-        countsend=countsend+1
+    ncache=reception(icpu,ilevel)%npart
+    if(ncache>0)then
+      !tracer
+      !buf_count=ncache*4
+      buf_count=ncache*particle_data_width_int
+      !tracer
+
+      countsend=countsend+1
 #ifndef LONGINT
-        call MPI_ISEND(reception(icpu,ilevel)%fp,buf_count, &
+      call MPI_ISEND(reception(icpu,ilevel)%fp,buf_count, &
              & MPI_INTEGER,icpu-1,&
              & tagf,MPI_COMM_WORLD,reqsend(countsend),info)
 #else
-        call MPI_ISEND(reception(icpu,ilevel)%fp,buf_count, &
+      call MPI_ISEND(reception(icpu,ilevel)%fp,buf_count, &
              & MPI_INTEGER8,icpu-1,&
              & tagf,MPI_COMM_WORLD,reqsend(countsend),info)
 #endif
-        buf_count=ncache*particle_data_width
-        countsend=countsend+1
-        call MPI_ISEND(reception(icpu,ilevel)%up,buf_count, &
+      buf_count=ncache*particle_data_width
+      countsend=countsend+1
+      call MPI_ISEND(reception(icpu,ilevel)%up,buf_count, &
              & MPI_DOUBLE_PRECISION,icpu-1,&
              & tagu,MPI_COMM_WORLD,reqsend(countsend),info)
-     end if
+    end if
   end do
 
   ! Wait for full completion of receives
@@ -824,7 +907,58 @@ subroutine virtual_tree_fine(ilevel)
         end do
         call empty_comm(ind_com,npart1,ilevel,icpu)
      end do
-  end do
+
+    !tracer 
+#ifdef MC_tracer
+    ! Loop on star tracers in the communicator
+    if (MC_tracer) then
+      do ipart = 1, ncache
+        jpart = emission(icpu,ilevel)%fp(ipart,1)
+        ! Get index of star within current CPU
+        if (is_star_tracer(typep(jpart))) then
+          ! Note: the partp array should store the index of the
+          ! star within the communicator. However, sometimes
+          ! (why?) this index is out of bounds (either 0 or
+          ! greater than size of communicator). In this case, we
+          ! find the star at the position of the tracer.
+          if ( (partp(jpart) > 0) .and. &
+                   (partp(jpart) <= size(emission(icpu,ilevel)%fp(:, 1))) ) then
+            partp(jpart) = emission(icpu,ilevel)%fp(partp(jpart), 1)
+          else
+            d2min = (2*dx)**2
+            ! Try to find the star in the emission buffer
+            partp(jpart) = 0
+            x1(:) = xp(jpart, :)
+
+            do ipart2 = 1, ncache
+              jpart2 = emission(icpu,ilevel)%fp(ipart2, 1)
+              if (is_star(typep(jpart2))) then
+                ! Check there is a star closer than dx. If
+                ! there are multiple, take the closest.
+                x2(:) = xp(jpart2, :)
+                if (all(abs(x2(:) - x1(:)) <= dx)) then
+                  d2 = sum((x2(:) - x1(:))**2)
+                  if (d2 < d2min) then
+                    partp(jpart) = jpart2
+                    d2min = d2
+                  end if
+                end if
+              end if
+            end do !do ncache 
+            if (partp(jpart) == 0) then
+              write(*, *) 'An error occurred in virtual_tree_fine while converting star ids'
+              write(*, *) myid, '<-', icpu, '>< converting back', jpart, partp(jpart), xp(jpart, :)
+              ! stop
+              typep(jpart)%family = FAM_TRACER_GAS
+            end if
+          end if
+        end if
+      end do
+    end if
+#endif 
+    !tracer 
+  end do !ncpu
+
 
   ! Deallocate temporary communication buffers
   do icpu=1,ncpu
@@ -889,33 +1023,65 @@ subroutine fill_comm(ind_part,ind_com,ind_list,np,ilevel,icpu)
 
   ! Gather particle birth epoch
   if(star.or.sink)then
-     do i=1,np
-        reception(icpu,ilevel)%up(ind_com(i),current_property)=tp(ind_part(i))
-     end do
-     current_property = current_property+1
-     if(metal)then
+    do i=1,np
+      reception(icpu,ilevel)%up(ind_com(i),current_property)=tp(ind_part(i))
+    end do
+    current_property = current_property+1
+    if(metal)then
+      do i=1,np
+        reception(icpu,ilevel)%up(ind_com(i),current_property)=zp(ind_part(i))
+      end do
+    current_property = current_property+1
+
+      if(is_oxygen) then
         do i=1,np
-           reception(icpu,ilevel)%up(ind_com(i),current_property)=zp(ind_part(i))
+          reception(icpu,ilevel)%up(ind_com(i),current_property)=zp_ox(ind_part(i))
         end do
         current_property = current_property+1
-        if(is_oxygen) then
-           do i=1,np
-              reception(icpu,ilevel)%up(ind_com(i),current_property)=zp_ox(ind_part(i))
-           end do
-           current_property = current_property+1
-        endif
-     end if
-     do i=1,np
-        reception(icpu,ilevel)%up(ind_com(i),current_property)=mp0(ind_part(i))
-     end do
-     current_property = current_property+1
+      endif
+    end if
+
+    !sinktest
+    !#ifdef SINKTEST
+    !careful with write_stellar_densities
+    !if(write_stellar_densities) then
+    !  do i=1,np
+    !    reception(icpu,ilevel)%up(ind_com(i),current_property)  =st_n_tp(ind_part(i))
+    !    reception(icpu,ilevel)%up(ind_com(i),current_property+1)=st_n_SN(ind_part(i))
+    !    reception(icpu,ilevel)%up(ind_com(i),current_property+2)=st_e_SN(ind_part(i))
+    !  end do
+    !  current_property = current_property+3
+    !endif
+    !#endif 
+    !sinktest
+
+    do i=1,np
+      reception(icpu,ilevel)%up(ind_com(i),current_property)=mp0(ind_part(i))
+    end do
+    current_property = current_property+1
+
 #ifdef NTRACEGROUPS
-     do i=1,np
-        reception(icpu,ilevel)%up(ind_com(i),current_property)=ptracegroup(ind_part(i))
-     end do
-     current_property = current_property+1
+    do i=1,np
+      reception(icpu,ilevel)%up(ind_com(i),current_property)=ptracegroup(ind_part(i))
+    end do
+    current_property = current_property+1
 #endif
   end if
+
+  !tracer
+#ifdef MC_tracer
+  if (MC_tracer) then
+    do i=1,np
+      if (is_star_tracer(typep(ind_part(i)))) then
+        ! Store index of the star *within* communicator
+        reception(icpu, ilevel)%fp(ind_com(i), 5) = itmpp(partp(ind_part(i)))
+        else
+           reception(icpu, ilevel)%fp(ind_com(i), 5) = partp(ind_part(i))
+      end if
+    end do
+  end if
+#endif 
+  !tracer
 
   ! Remove particles from parent linked list
   call remove_list(ind_part,ind_list,ok,np)
@@ -981,36 +1147,210 @@ subroutine empty_comm(ind_com,np,ilevel,icpu)
 
   ! Scatter particle birth epoch
   if(star.or.sink)then
-     do i=1,np
-        tp(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
-     end do
-     current_property = current_property+1
-     if(metal)then
+    do i=1,np
+      tp(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
+    end do
+    current_property = current_property+1
+
+    if(metal)then
+      do i=1,np
+        zp(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
+      end do
+      current_property = current_property+1
+      if(is_oxygen) then
         do i=1,np
-           zp(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
+          zp_ox(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
         end do
         current_property = current_property+1
-        if(is_oxygen) then
-           do i=1,np
-              zp_ox(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
-           end do
-           current_property = current_property+1
-        endif
-     end if
-     do i=1,np
-        mp0(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
-     end do
-     current_property = current_property+1
+      endif
+    end if
+
+    !sinktest
+    !#ifdef SINKTEST
+    !careul with write_stellar_densities
+    !if(write_stellar_densities) then
+    !  do i=1,np
+    !    st_n_tp(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)   !SD
+    !    st_n_SN(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property+1) !SD
+    !    st_e_SN(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property+2) !SD
+    !  end do
+    !  current_property=current_property+3
+    !endif
+    !#endif 
+    !sinktest
+
+
+    do i=1,np
+      mp0(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
+    end do
+    current_property = current_property+1
 #ifdef NTRACEGROUPS
-     do i=1,np
-        ptracegroup(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
-     end do
-     current_property = current_property+1
+    do i=1,np
+      ptracegroup(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
+    end do
+    current_property = current_property+1
 #endif
   end if
+
+  !tracer 
+#ifdef MC_tracer
+  if (MC_tracer) then
+    do i=1,np
+      ! Store the target
+      ! NB: this 'partp' contains for star tracers: the adress in
+      ! the communicator of the star particle
+      partp(ind_part(i)) = emission(icpu,ilevel)%fp(ind_com(i), 5)
+
+      ! Use the communicator as a tmp array mapping index in comm to index in array
+      ! of all particles
+      emission(icpu,ilevel)%fp(ind_com(i), 1) = ind_part(i)
+    end do
+  end if
+#endif 
+  !tracer
+
 
 end subroutine empty_comm
 !################################################################
 !################################################################
 !################################################################
 !################################################################
+
+!tracer
+#ifdef MC_tracer
+subroutine reset_tracer_move_flag(ilevel)
+  ! This routines decrease by one the move_flag of the MC tracer at
+  ! level ilevel
+  use pm_commons
+  use amr_commons
+
+  implicit none
+
+  integer, intent(in) :: ilevel
+
+  integer :: ipart, jpart, next_part, jgrid, npart1, igrid
+
+  ! Loop over grids
+  igrid = headl(myid, ilevel)
+  do jgrid = 1, numbl(myid, ilevel)
+     npart1 = numbp(igrid)  ! Number of particles in the grid
+     if (npart1 > 0) then
+        ipart = headp(igrid)
+        ! Loop over particles
+        do jpart = 1, npart1
+           ! Save next particle  <---- Very important !!!
+           next_part = nextp(ipart)
+
+           if (is_tracer(typep(ipart))) then
+              move_flag(ipart) = max(move_flag(ipart) - 1, 0)
+           end if
+           ipart = next_part  ! Go to next particle
+        end do
+     end if
+     igrid = next(igrid)   ! Go to next grid
+  end do
+
+end subroutine reset_tracer_move_flag
+
+
+subroutine check_star_tracer(ilevel, desc)
+  use amr_commons
+  use pm_commons
+  use mpi_mod
+  implicit none
+
+  integer, intent(in) :: ilevel
+  character(len=*), intent(in) :: desc
+  integer :: igrid, ipart, jpart, jgrid, next_part, npart1, info
+
+  logical :: ok
+
+  if (myid == 1) print*, '---- entering check_star_tracer ', trim(desc), ' for level', ilevel
+#ifndef WITHOUTMPI
+  call MPI_BARRIER(MPI_COMM_WORLD, info)
+#endif
+  ok = .true.
+
+  igrid = headl(myid, ilevel)
+
+  do jgrid = 1, numbl(myid, ilevel)
+     npart1 = numbp(igrid)
+     if (npart1 == 0) then
+        cycle
+     end if
+
+     ipart = headp(igrid)
+     do jpart = 1, npart1
+        next_part = nextp(ipart)
+
+        if (is_star_tracer(typep(ipart))) then
+           ! Check that star tracers point onto stars
+           if (.not. is_star(typep(partp(ipart)))) then
+              ok = .false.
+              write(*, *) 'Star tracer not pointing onto star', myid, ipart, typep(partp(ipart))
+           end if
+
+           if (any(xp(ipart, :) /= xp(partp(ipart), :))) then
+              ok = .false.
+              write(*, *) 'Tracer not at same location as star', myid, ipart, xp(ipart, :), xp(partp(ipart), :)
+           end if
+        end if
+        ipart = next_part
+     end do
+     igrid = next(igrid)
+  end do
+
+  if (.not. ok) stop
+end subroutine check_star_tracer
+
+!sinktest 
+#ifdef SINKTEST
+subroutine check_sink_tracer(ilevel, desc)
+  use amr_commons
+  use pm_commons
+  use mpi_mod
+  implicit none
+
+  integer, intent(in) :: ilevel
+  character(len=*), intent(in) :: desc
+  integer :: igrid, ipart, jpart, jgrid, next_part, npart1, info
+
+  logical :: ok
+
+  if (myid == 1) write(*, *)'---- entering check_sink_tracer ', trim(desc), ' for level', ilevel
+#ifndef WITHOUTMPI
+  call MPI_BARRIER(MPI_COMM_WORLD, info)
+#endif
+  ok = .true.
+
+  igrid = headl(myid, ilevel)
+
+  do jgrid = 1, numbl(myid, ilevel)
+     npart1 = numbp(igrid)
+     if (npart1 == 0) then
+        cycle
+     end if
+
+     ipart = headp(igrid)
+     do jpart = 1, npart1
+        next_part = nextp(ipart)
+
+        if (is_cloud_tracer(typep(ipart))) then
+           ! Check that star tracers point onto stars
+           if (any(xp(ipart, :) /= xsink(partp(ipart), :))) then
+              ok = .false.
+              write(*, *) 'Tracer not at same location as sink', myid, idp(ipart), partp(ipart)
+              write(*, *) xp(ipart, :), xsink(partp(ipart), :)
+           end if
+        end if
+        ipart = next_part
+     end do
+     igrid = next(igrid)
+  end do
+
+  if (.not. ok) stop
+end subroutine check_sink_tracer
+#endif
+!sinktest
+#endif 
+!tracer

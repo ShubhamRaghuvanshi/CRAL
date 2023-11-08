@@ -222,6 +222,13 @@ MODULE SED_module
 
   PUBLIC nSEDgroups                                                      &
       , init_SED_table, inp_SED_table, update_SED_group_props            &
+
+#ifdef SINKAGN_RT
+  !sinkagn_rt
+     , init_AGNSED_table, inp_AGNSED_table, getAGNfraclum               & 
+  !sinkagn_rt
+#endif 
+
 #ifdef NTRACEGROUPS
       , update_star_RT_feedback, star_RT_feedback, get_tracer_group_from_halo 
 #else
@@ -243,6 +250,20 @@ MODULE SED_module
   ! Lum is photons per sec per solar mass (eV per sec per solar mass in
   ! the case of SED_isEgy=true). Lum-acc is accumulated lum.
   real(kind=8),allocatable,dimension(:,:,:,:)::SED_table
+
+  !sinkagn_rt
+#ifdef SINKAGN_RT  
+  ! Same for the AGN SED properties
+  real(kind=8)::AGNSED_dlgM, AGNSED_dlgE
+  real(kind=8)::AGNSED_lgM0, AGNSED_lgE0
+  integer::AGNSED_nmass, AGNSED_nedd    ! Number of mass bins and edd bins
+  real(kind=8),allocatable,dimension(:)::AGNSED_masses                ! [Msun]
+  real(kind=8),allocatable,dimension(:)::AGNSED_edd
+  ! AGNSED_table: iMasses, iEdd, igroups, properties
+  !                                       (lumfrac, egy, csn, cse).
+  real(kind=8),allocatable,dimension(:,:,:,:)::AGNSED_table
+#endif 
+  !sinkagn_rt
 
   ! ----------------------------------------------------------------------
 
@@ -530,6 +551,21 @@ SUBROUTINE update_SED_group_props()
 ! simulation, weighted by the luminosity of the particles.
 ! If there are no stars, we assign the SED properties of zero-age,
 ! zero-metallicity stellar populations.
+
+!sinkagn_rt
+! MT: also include AGN radiation. Note that contrary to stars, we assume
+! that for AGN radiation, cross-section and average energy is fixed.
+! For the three ionizing bands:
+! - group_egy_agn [eV]          = 18.29, 35.63, 128.3
+! - group_cse_agn(HI)   [cm**2] = 2.990e-18, 4.663e-19, 2.148e-20
+! - group_cse_agn(HeI)  [cm**2] =         0, 3.993e-18, 3.646e-19
+! - group_cse_agn(HeII) [cm**2] =         0,         0, 3.021e-19
+! - group_csn_agn(HI)   [cm**2] = 3.181e-18, 5.094e-19, 3.877e-20
+! - group_csn_agn(HeI)  [cm**2] =         0, 4.235e-18, 6.349e-19
+! - group_csn_agn(HeII) [cm**2] =         0,         0, 5.359e-19
+!-------------------------------------------------------------------------
+!sinkagn_rt
+
 !-------------------------------------------------------------------------
   use amr_commons
   use pm_parameters
@@ -548,6 +584,27 @@ SUBROUTINE update_SED_group_props()
   real(kind=8),save,allocatable,dimension(:,:)::sum_cse_cpu,sum_cse_all
   real(kind=8),save,allocatable,dimension(:)::sum_egy_cpu,sum_egy_all
   real(kind=8):: mass, age, Z, t_sne_Gyr
+
+  !sinkagn_rt
+#ifdef SINKAGN_RT
+  real(kind=8):: sum_LAGN(1:nSEDgroups)
+  real(kind=8):: scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
+  real(kind=8):: scale_evtocode, scale_vol, scale_np, scale_fp, scale_msun
+#endif
+  !sinkagn_rt
+
+  !sinkagn_rt
+#ifdef SINKAGN_RT
+  call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
+  scale_msun = scale_d * scale_l**ndim / m_sun
+  if (rt_AGN) then
+    call rt_units(scale_Np, scale_Fp)
+    scale_evtocode=1.60217646d-12/(scale_d*scale_l**5/scale_t**2)
+    scale_vol=scale_l**ndim
+  end if
+#endif
+  !sinkagn_rt
+
 !-------------------------------------------------------------------------
   if(.not. allocated(L_star)) then
      allocate(L_star(nSEDgroups))
@@ -568,12 +625,34 @@ SUBROUTINE update_SED_group_props()
   sum_csn_cpu = 0d0 ! 'this' cpu
   sum_cse_cpu = 0d0
   t_sne_Gyr = t_sne / 1d3
+
+  !sinkagn_rt
+#ifdef SINKAGN_RT
+  sum_LAGN = 0._dp  ! For AGN radiation
+#endif
+  !sinkagn_rt
+
+  
   do i=1,npartmax
      if(levelp(i).le.0 .or. .NOT.is_star(typep(i)))                      &
         cycle ! not a star
      ! particle exists and is a star
      call getAgeGyr(tp(i), age)                         !     age = [Gyrs]
      mass = mp0(i)
+
+     !sinkagn_rt
+     ! if(use_initial_mass) then 
+     !   mass = mp0(i)  
+     ! else 
+     !   mass = mp(i)
+     !   ! second condition below is for kinetic SN feedback
+     !   if(age.gt.t_sne_Gyr .or. (eta_sn.gt.0.0 .and. f_w.gt.0.0)) then
+     !     ! Account for stellar mass loss - SED uses initial population mass
+     !     mass = mass / (1d0-eta_sn)
+     !   endif
+     ! endif 
+     !sinkagn_rt 
+
      if(metal) then
         Z = max(zp(i), 10d-5)                           ! [m_metals/m_tot]
      else
@@ -613,31 +692,327 @@ SUBROUTINE update_SED_group_props()
                      MPI_DOUBLE_PRECISION, MPI_SUM, MPI_COMM_WORLD, info)
 #endif
 
+  !sinkagn_rt
+#ifdef SINKAGN_RT
+  ! Get the total luminosity in each band for the AGN radiation
+  if (rt_AGN) then
+    do ip=1, nSEDgroups
+      ! sum_LAGN should be in [# photons s-1]
+      sum_LAGN(ip) = sum(LAGN_coarse(:)*lumfrac_AGN(:,ip))
+      sum_LAGN(ip) = sum_LAGN(ip) * (scale_vol * scale_np)  ! [dM c**2 in eV] / dtcoarse
+      sum_LAGN(ip) = sum_LAGN(ip) /group_egy_agn(ip)        ! # photons per dtcoarse
+      sum_LAGN(ip) = sum_LAGN(ip) / scale_t                 ! # photons s-1
+        ! Note: there might be some initialisation issue, but seems consistent.
+     end do
+  end if
+#endif 
+  !sinkagn_rt
+
   ! ...and take averages weighted by luminosities
   do ip=1,nSEDgroups
-     ! No update for non-SED groups (L0>L1):
-     if(groupL0(ip).ne. 0d0 .and. groupL1(ip) .ne. 0d0 .and. &
-          (groupL0(ip) .ge. groupL1(ip)) ) cycle
-     if(sum_L_all(ip) .gt. 0.) then
-        group_egy(ip)   = sum_egy_all(ip)   / sum_L_all(ip)
-        group_csn(ip,:) = sum_csn_all(ip,:) / sum_L_all(ip)
-        group_cse(ip,:) = sum_cse_all(ip,:) / sum_L_all(ip)
-     else ! no stars -> assign zero-age zero-metallicity props
-        group_egy(ip)       = SED_table(1,1,ip,3)
-        do ii=1,nIonsUsed
-           group_csn(ip,ii) = SED_table(1,1,ip,2+2*ii)
-           group_cse(ip,ii) = SED_table(1,1,ip,3+2*ii)
-        enddo
-     endif
+    ! No update for non-SED groups (L0>L1):
+    if(groupL0(ip).ne. 0d0 .and. groupL1(ip) .ne. 0d0 .and. &
+      (groupL0(ip) .ge. groupL1(ip)) ) cycle
+
+    !sinkagn_rt
+#ifdef SINKAGN_RT
+    ! Do not update the SED if we want it fixed...
+    if(.not. group_sed_update(ip)) cycle
+#endif 
+    !sinkagn_rt  
+
+  !sinkagn_rt 
+#ifdef SINKAGN_RT
+    if(sum_L_all(ip) .gt. 0. .or. sum_LAGN(ip) .gt. 0._dp) then
+      group_egy(ip) = sum_egy_all(ip) + group_egy_agn(ip)*sum_LAGN(ip) 
+      group_egy(ip) = group_egy(ip)/(sum_L_all(ip) + sum_LAGN(ip))
+
+      group_csn(ip,:) = sum_csn_all(ip,:) + group_csn_agn(ip,:)*sum_LAGN(ip) 
+      group_csn(ip,:) = group_csn(ip,:)/(sum_L_all(ip) + sum_LAGN(ip))
+
+      group_cse(ip,:) = sum_cse_all(ip,:) + group_cse_agn(ip,:)*sum_LAGN(ip)
+      group_cse(ip,:) = group_cse(ip,:)/(sum_L_all(ip) + sum_LAGN(ip))
+    else ! no stars -> assign zero-age zero-metallicity props
+      group_egy(ip)       = SED_table(1,1,ip,3)
+      do ii=1,nIonsUsed
+        group_csn(ip,ii) = SED_table(1,1,ip,2+2*ii)
+        group_cse(ip,ii) = SED_table(1,1,ip,3+2*ii)
+      enddo
+    endif
+#else 
+    if(sum_L_all(ip) .gt. 0.) then
+      group_egy(ip)   = sum_egy_all(ip)   / sum_L_all(ip)
+      group_csn(ip,:) = sum_csn_all(ip,:) / sum_L_all(ip)
+      group_cse(ip,:) = sum_cse_all(ip,:) / sum_L_all(ip)
+    else ! no stars -> assign zero-age zero-metallicity props
+      group_egy(ip)       = SED_table(1,1,ip,3)
+      do ii=1,nIonsUsed
+        group_csn(ip,ii) = SED_table(1,1,ip,2+2*ii)
+        group_cse(ip,ii) = SED_table(1,1,ip,3+2*ii)
+      enddo
+    endif
+#endif 
+
+!    if(sum_L_all(ip) .gt. 0.) then
+!      group_egy(ip)   = sum_egy_all(ip)   / sum_L_all(ip)
+!      group_csn(ip,:) = sum_csn_all(ip,:) / sum_L_all(ip)
+!      group_cse(ip,:) = sum_cse_all(ip,:) / sum_L_all(ip)
+!    else ! no stars -> assign zero-age zero-metallicity props
+!      group_egy(ip)       = SED_table(1,1,ip,3)
+!      do ii=1,nIonsUsed
+!        group_csn(ip,ii) = SED_table(1,1,ip,2+2*ii)
+!        group_cse(ip,ii) = SED_table(1,1,ip,3+2*ii)
+!      enddo
+!    endif
+ 
+   !sinkagn_rt
+
+
   end do
   do i=levelmin,nlevelmax
      call updateRTgroups_CoolConstants(i)
   enddo
   if(myid==1) write(*,*) &
                     'SED Photon groups updated through stellar polling'
-  call write_group_props(.true.,6)
+
+  !sinkagn_rt
+  !call write_group_props(.true.,6)
+  !sinkagn_rt
 
 END SUBROUTINE update_SED_group_props
+!*************************************************************************
+
+!sinkagn_rt
+#ifdef SINKAGN_RT
+SUBROUTINE init_AGNSED_table()
+
+! Initiate AGN SED properties table, which gives luminosity fractions of
+! each photon group as a function of the BH mass and accretion rate.
+! The SED is read from a directory specified by sed_dir.
+!-------------------------------------------------------------------------
+  use amr_commons,only:myid
+  use rt_parameters
+  use spectrum_integrator_module
+  use mpi_mod
+#ifndef WITHOUTMPI
+  use amr_commons,only:IOGROUPSIZE,ncpu
+  !real(kind=8),allocatable::tbl2(:,:,:)
+  integer::dummy_io,info2
+#endif
+  ! Temporary SSP/SED parameters (read from SED files):
+  integer:: nmass, nedd ! # of bins of mass, Edd ratio and groups
+  real(kind=8),allocatable::mass_bins(:), edd_bins(:)
+  real(kind=8),allocatable::fraclum(:,:,:)   ! fraction (edd, mass, group)
+  !real(kind=8),allocatable::tbl(:,:,:), reb_tbl(:,:,:)
+  integer::i,imass,ip
+  character(len=128)::fEdds, fMasses, fSEDs                    ! Filenames
+  logical::ok,okMass,okEdd
+  !real(kind=8)::pL0, pL1, tmp
+  !integer::nv=3+2*nIons  ! # vars in SED table: L,Lacc,egy,nions*(csn,egy)
+  integer,parameter::tag=1134
+!-------------------------------------------------------------------------
+  if(myid==1) &
+        write(*,*) 'AGNs are photon emitting, so initializing AGNSED table'
+  if(SED_DIR.eq.'')call get_environment_variable('RAMSES_SED_DIR',SED_DIR)
+  inquire(FILE=TRIM(sed_dir)//'/agnseds.dat', exist=ok)
+  if(.not. ok)then
+     if(myid.eq.1) then
+        write(*,*)'Cannot access SED directory ',TRIM(sed_dir)
+        write(*,*)'Directory '//TRIM(sed_dir)//' not found'
+        write(*,*)'You need to set the RAMSES_SED_DIR envvar' // &
+                  ' to the correct path, or use the namelist.'
+     endif
+     call clean_stop
+  end if
+  write(fEdds,'(a,a)')   trim(sed_dir),"/edd_bins.dat"
+  write(fMasses,'(a,a)') trim(sed_dir),"/mass_bins.dat"
+  write(fSEDs,'(a,a)') trim(sed_dir),"/agnseds.dat"
+  inquire(file=fEdds, exist=okEdd)
+  inquire(file=fMasses, exist=okMass)
+  inquire(file=fSEDs, exist=ok)
+  if(.not. ok .or. .not. okMass .or. .not. okEdd) then
+     if(myid.eq.1) then
+        write(*,*) 'Cannot read SED files...'
+        write(*,*) 'Check if SED-directory contains the files ',  &
+                   'edd_bins.dat, mass_bins.dat, agnseds.dat'
+     endif
+     call clean_stop
+  end if
+
+  ! Wait for the token
+#ifndef WITHOUTMPI
+  if(IOGROUPSIZE>0) then
+     if (mod(myid-1,IOGROUPSIZE)/=0) then
+        call MPI_RECV(dummy_io,1,MPI_INTEGER,myid-1-1,tag,&
+             & MPI_COMM_WORLD,MPI_STATUS_IGNORE,info2)
+     end if
+  endif
+#endif
+
+  ! READ METALLICITY BINS-------------------------------------------------
+  open(unit=10,file=fEdds,status='old',form='formatted')
+  read(10,'(i8)') nedd
+  allocate(edd_bins(nedd))
+  do i = 1, nedd
+     read(10,'(e14.3)') edd_bins(i)
+  end do
+  close(10)
+  ! READ AGE BINS---------------------------------------------------------
+  open(unit=10,file=fMasses,status='old',form='formatted')
+  ! Should be in Msun
+  read(10,'(i8)') nmass
+  allocate(mass_bins(nmass))
+  do i = 1, nmass
+     read(10,'(e14.3)') mass_bins(i)
+  end do
+  close(10)
+  ! READ SEDS-------------------------------------------------------------
+  open(unit=10,file=fSEDs,status='old',form='unformatted')
+  ! FIXME
+!!$  read(10,'(i8)') ngrpsed
+!!$  if (ngrpsed /= nGroups) then
+!!$     if (myid==1) write(*,*) 'Error in AGN SED: ngrpsed != ngroups', ngrpsed, nGroups
+!!$     call clean_stop
+!!$  end if
+  !/FIXME
+  allocate(fraclum(nedd,nmass,nGroups))
+  do ip = 1, nGroups
+     do imass = 1, nmass
+        read(10) fraclum(:,imass,ip)
+     end do
+  end do
+  close(10)
+
+  ! Send the token
+#ifndef WITHOUTMPI
+  if(IOGROUPSIZE>0) then
+     if(mod(myid,IOGROUPSIZE)/=0 .and.(myid.lt.ncpu))then
+        dummy_io=1
+        call MPI_SEND(dummy_io,1,MPI_INTEGER,myid-1+1,tag, &
+             & MPI_COMM_WORLD,info2)
+     end if
+  endif
+#endif
+
+  ! FIXME: So far, only support pure SED groups (no UVB groups)
+  if (nSEDgroups /= nGroups) then
+     if (myid==1) write(*,*) 'Error in AGN SED: nSEDgroups != ngroups', nSEDgroups, nGroups
+     call clean_stop
+  end if
+
+
+
+  ! FIXME: So far, only 1 property (frac_lum, fraction of Lbol)
+  allocate(AGNSED_table(nmass, nedd, nSEDgroups, 1))
+  allocate(AGNSED_masses(nmass))
+  allocate(AGNSED_edd(nedd))
+  AGNSED_nmass = nmass
+  AGNSED_nedd = nedd
+
+  ! This is in case we want to automatically rebin later
+  AGNSED_edd(:) = edd_bins(:)
+  AGNSED_masses(:) = mass_bins(:)
+  
+  do ip = 1,nSEDgroups                                ! Loop photon groups
+     do imass = 1, nmass
+        AGNSED_table(imass,:,ip,1) = fraclum(:,imass,ip)
+     end do
+  end do ! End photon group loop
+
+  AGNSED_lgE0 = minval(log10(edd_bins))
+  AGNSED_lgM0 = minval(log10(mass_bins))
+  AGNSED_dlgE = log10(maxval(edd_bins)/minval(edd_bins)) / dble(nedd-1)
+  AGNSED_dlgM = log10(maxval(mass_bins)/minval(mass_bins)) / dble(nmass-1)
+
+  deallocate(fraclum)
+  deallocate(mass_bins)
+  deallocate(edd_bins)
+
+  !if (myid==1) call write_AGNSEDtable
+
+END SUBROUTINE init_AGNSED_table
+
+SUBROUTINE inp_AGNSED_table(mass, edd, nProp, same, ret)
+
+! Compute SED property by interpolation from table.
+! input/output:
+! mass  => BH mass (Msun)
+! Edd   => Eddington ratio
+! nprop => Number of property to fetch
+!          1=fraction of Lbol in each band
+! same  => If true then assume same mass and Edd as used in last call.
+!          In this case the interpolation indexes can be recycled.
+! ret   => The interpolated values of the sed property for every photon
+!          group
+!-------------------------------------------------------------------------
+  use amr_commons
+  use rt_parameters
+  real(kind=8), intent(in):: mass, edd
+  real(kind=8):: lgMass, lgEdd
+  integer:: nProp
+  logical:: same
+  real(kind=8),dimension(:):: ret
+  integer,save:: iM, iE
+  real(kind=8),save:: dM, dM0, dM1, dE, dE0, dE1
+!-------------------------------------------------------------------------
+  if(.not. same) then
+     if(Edd.gt.0) then
+        lgEdd = log10(Edd)
+     else
+        lgEdd=-3.d0
+     endif
+     if(Mass.gt.0) then
+        lgMass=log10(Mass)
+     else
+        lgMass=1.0d0
+     end if
+     
+     iM = min(max(floor((lgMass-AGNSED_lgM0)/AGNSED_dlgM )+1, 1  ),  AGNSED_nmass-1 )
+     dM = AGNSED_masses(iM+1)-AGNSED_masses(iM)
+     dM0= min( max(   (mass-AGNSED_masses(iM)) /dM,       0.d0 ), 1.d0          )
+     dM1= min( max(  (AGNSED_masses(iM+1)-mass)/dM,       0.d0 ), 1.d0          )
+     
+     iE = min(max(floor((lgEdd-AGNSED_lgE0)/AGNSED_dlgE ) + 1,   1  ),  AGNSED_nedd-1 )
+     dE = AGNSED_edd(iE+1)-AGNSED_edd(iE)
+     dE0= min( max(   (Edd-AGNSED_edd(iE)) /dE,         0.d0 ),  1.d0         )
+     dE1= min( max(  (AGNSED_edd(iE+1)-Edd)/dE,         0.d0 ),  1.d0         )
+     
+!!$     write(*,*)'Mass', mass, iM, mass_bins(iM), mass_bins(iM+1)
+!!$     write(*,*)'Edd ', Edd, iE, edd_bins(iE), edd_bins(iE+1)
+     
+     if (abs(dM0+dM1-1.0d0) > 1.0d-5 .or. abs(dE0+dE1-1.0d0) > 1.0d-5) then
+        write(*,*) 'Screwed up the sed interpolation ... '
+        write(*,*) dM0+dM1,dE0+dE1
+     end if
+  endif
+  
+  ret = dM0 * dE0 * AGNSED_table(iM+1, iE+1, :, nProp) + &
+        dM1 * dE0 * AGNSED_table(iM+1, iE,   :, nProp) + &
+        dM0 * dE1 * AGNSED_table(iM, iE+1,   :, nProp) + &
+        dM1 * dE1 * AGNSED_table(iM,   iE,   :, nProp)
+  
+END SUBROUTINE inp_AGNSED_table
+
+SUBROUTINE getAGNfraclum(Mbh_Msun, Edd_ratio, ret)
+
+! Compute number of photons emitted by a stellar particle per solar mass
+! over a timestep.
+! input/output:
+! age1_Gyr => Star population age [Gyrs] at timestep end
+! dt_gyr   => Timestep length in Gyr
+! Z        => Star population metallicity [m_metals/m_tot]
+! ret      => # of photons emitted per solar mass over timestep
+!-------------------------------------------------------------------------
+  use rt_parameters
+  real(kind=8),intent(in):: Mbh_Msun, Edd_ratio
+  real(kind=8),dimension(nSEDgroups):: ret
+!-------------------------------------------------------------------------
+  call inp_AGNSED_table(Mbh_Msun, Edd_ratio, 1, .false., ret)
+
+  
+END SUBROUTINE getAGNfraclum
+#endif 
+!sinkagn_rt
 
 !*************************************************************************
 SUBROUTINE update_star_RT_feedback(ilevel)

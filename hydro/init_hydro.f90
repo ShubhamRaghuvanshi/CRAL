@@ -31,6 +31,14 @@ subroutine init_hydro
   allocate(uold(1:ncell,1:nvar))
   allocate(unew(1:ncell,1:nvar))
   uold=0.0d0; unew=0.0d0
+  !tracer 
+#ifdef MC_tracer
+  if(MC_tracer) then
+     allocate(fluxes(1:ncell,1:twondim))
+     fluxes(1:ncell,1:twondim)=0.0d0
+  end if
+#endif   
+  !tracer 
   if(momentum_feedback>0)then
      allocate(pstarold(1:ncell))
      allocate(pstarnew(1:ncell))

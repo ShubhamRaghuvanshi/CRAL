@@ -15,14 +15,23 @@ subroutine synchro_fine(ilevel)
   !--------------------------------------------------------------------
   integer::igrid,jgrid,ipart,jpart
   integer::ig,ip,npart1,isink
+  !tracer 
+#ifdef MC_tracer
+  integer::local_counter
+#endif 
+  !tracer 
   integer,dimension(1:nvector),save::ind_grid,ind_part,ind_grid_part
 
   if(numbtot(1,ilevel)==0)return
   if(verbose)write(*,111)ilevel
 
+  !sinktest 
+#ifdef SINKTEST  
   if(sink)then
      fsink_new=0
   endif
+#endif 
+  !sinktest 
 
   ! Synchronize velocity using CIC
   ig=0
@@ -30,49 +39,81 @@ subroutine synchro_fine(ilevel)
   ! Loop over grids
   igrid=headl(myid,ilevel)
   do jgrid=1,numbl(myid,ilevel)
-     npart1=numbp(igrid)  ! Number of particles in the grid
-     if(npart1>0)then
-        ig=ig+1
-        ind_grid(ig)=igrid
-        ipart=headp(igrid)
-        ! Loop over particles
-        do jpart=1,npart1
-           if(ig==0)then
-              ig=1
-              ind_grid(ig)=igrid
-           end if
-           ip=ip+1
-           ind_part(ip)=ipart
-           ind_grid_part(ip)=ig
-           if(ip==nvector)then
-              call sync(ind_grid,ind_part,ind_grid_part,ig,ip,ilevel)
-              ip=0
-              ig=0
-           end if
-           ipart=nextp(ipart)  ! Go to next particle
-        end do
-        ! End loop over particles
-     end if
-     igrid=next(igrid)   ! Go to next grid
+    npart1=numbp(igrid)  ! Number of particles in the grid
+    if(npart1>0)then
+      ig=ig+1
+      ind_grid(ig)=igrid
+      ipart=headp(igrid)
+      !tracer 
+#ifdef MC_tracer
+      local_counter = 0
+#endif 
+      !tracer 
+      ! Loop over particles
+      do jpart=1,npart1
+        if(ig==0)then
+          ig=1
+          ind_grid(ig)=igrid
+        end if
+        !tracer 
+#ifdef MC_tracer
+        ! MC TRACER PATCH
+        if (is_not_tracer(typep(ipart))) then
+          local_counter=local_counter+1
+#endif 
+        !tracer 
+          ip=ip+1
+          ind_part(ip)=ipart
+          ind_grid_part(ip)=ig
+          if(ip==nvector)then
+            call sync(ind_grid,ind_part,ind_grid_part,ig,ip,ilevel)
+            ip=0
+            ig=0
+          end if
+        !tracer 
+#ifdef MC_tracer
+        else
+          ! Update level for tracer particles
+          levelp(ipart) = ilevel
+        end if
+#endif 
+        !tracer   
+        ipart=nextp(ipart)  ! Go to next particle
+      end do
+      ! End loop over particles
+      !tracer 
+#ifdef MC_tracer
+      ! If there was no particle in the grid, remove the grid from the buffer
+      if (local_counter == 0 .and. ig > 0) then
+        ig=ig-1
+      end if
+#endif 
+      !tracer 
+    end if
+    igrid=next(igrid)   ! Go to next grid
   end do
   ! End loop over grids
   if(ip>0)call sync(ind_grid,ind_part,ind_grid_part,ig,ip,ilevel)
 
+  !sinktest 
+#ifdef SINKTEST  
   !sink cloud particles are used to average the grav. acceleration
   if(sink)then
-     if(nsink>0)then
+    if(nsink>0)then
 #ifndef WITHOUTMPI
-        call MPI_ALLREDUCE(fsink_new,fsink_all,nsinkmax*ndim,MPI_DOUBLE_PRECISION,MPI_SUM,MPI_COMM_WORLD,info)
+      call MPI_ALLREDUCE(fsink_new,fsink_all,nsinkmax*ndim,MPI_DOUBLE_PRECISION,MPI_SUM,MPI_COMM_WORLD,info)
 #else
-        fsink_all=fsink_new
+      fsink_all=fsink_new
 #endif
-     endif
-     do isink=1,nsink
-        if (.not. direct_force_sink(isink))then
-           fsink_partial(isink,1:ndim,ilevel)=fsink_all(isink,1:ndim)
-        end if
-     end do
+    endif
+    do isink=1,nsink
+      if (.not. direct_force_sink(isink))then
+        fsink_partial(isink,1:ndim,ilevel)=fsink_all(isink,1:ndim)
+      end if
+    end do
   endif
+#endif 
+  !sinktest 
 
 111 format('   Entering synchro_fine for level ',I2)
 
@@ -103,9 +144,13 @@ subroutine synchro_fine_static(ilevel)
   if(numbtot(1,ilevel)==0)return
   if(verbose)write(*,111)ilevel
 
+  !sinktest 
+#ifdef SINKTEST  
   if(sink)then
      fsink_new=0
   endif
+#endif 
+  !sinktest   
 
   ! Synchronize velocity using CIC
   ig=0
@@ -185,6 +230,8 @@ subroutine synchro_fine_static(ilevel)
   ! End loop over grids
   if(ip>0)call sync(ind_grid,ind_part,ind_grid_part,ig,ip,ilevel)
 
+  !sinktest 
+#ifdef SINKTEST  
   !sink cloud particles are used to average the grav. acceleration
   if(sink)then
      if(nsink>0)then
@@ -195,11 +242,13 @@ subroutine synchro_fine_static(ilevel)
 #endif
      endif
      do isink=1,nsink
-        if (.not. direct_force_sink(isink))then
+     !   if (.not. direct_force_sink(isink))then
            fsink_partial(isink,1:ndim,ilevel)=fsink_all(isink,1:ndim)
-        end if
+     !   end if
      end do
   endif
+#endif 
+  !sinktest   
 
 111 format('   Entering synchro_fine for level ',I2)
 
@@ -479,6 +528,8 @@ subroutine sync(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
      end do
   end do
 
+  !sinktest 
+#ifdef SINKTEST  
   ! For sink particle only, store contribution to the sink force
   if(sink)then
      do idim=1,ndim
@@ -492,6 +543,8 @@ subroutine sync(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
         end do
      end do
   end if
+#endif 
+  !sinktest   
 
   ! Compute individual time steps
   do j=1,np
@@ -525,6 +578,8 @@ subroutine sync(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
      end do
   end do
 
+  !sinktest 
+#ifdef SINKTEST  
   ! For sink particle only, overwrite cloud particle velocity with sink velocity
   if(sink)then
      do idim=1,ndim
@@ -537,5 +592,6 @@ subroutine sync(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
         end do
      end do
   end if
-
+#endif 
+  !sinktest 
 end subroutine sync

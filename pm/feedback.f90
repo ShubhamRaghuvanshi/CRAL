@@ -26,6 +26,12 @@ subroutine thermal_feedback(ilevel)
   logical::file_exist
   integer,parameter::tag=1120
 
+  !tracer 
+#ifdef MC_tracer
+  real(dp) :: rand
+#endif 
+  !tracer 
+
   if(sf_log_properties) then
      call title(ifout-1,nchar)
      if(IOGROUPSIZEREP>0) then
@@ -77,64 +83,103 @@ subroutine thermal_feedback(ilevel)
   if(numbtot(1,ilevel)==0)return
   if(verbose)write(*,111)ilevel
 
+  !tracer 
+#ifdef MC_tracer
+  ! MC Tracer ==============================================
+  ! Reset temp array -> contains probability of moving tracers attached to a star particle
+  if (MC_tracer) then
+    tmpp = 0
+  end if
+  ! End MC Tracer ==========================================
+#endif 
+  !tracer 
+
   ! Gather star particles only.
 
   ! Loop over cpus
   do icpu=1,ncpu
-     igrid=headl(icpu,ilevel)
-     ig=0
-     ip=0
-     ! Loop over grids
-     do jgrid=1,numbl(icpu,ilevel)
+    igrid=headl(icpu,ilevel)
+    ig=0
+    ip=0
+    ! Loop over grids
+    do jgrid=1,numbl(icpu,ilevel)
+      npart1=numbp(igrid)  ! Number of particles in the grid
+      npart2=0
+      ! Count star particles
+      if(npart1>0)then
+        ipart=headp(igrid)
+        ! Loop over particles
+        do jpart=1,npart1
+          ! Save next particle   <--- Very important !!!
+          next_part=nextp(ipart)
+          if ( is_star(typep(ipart)) ) then
+            npart2=npart2+1
+          endif
+          ipart=next_part  ! Go to next particle
+        end do
+      endif
+      ! Gather star particles
+      if(npart2>0)then
+        ig=ig+1
+        ind_grid(ig)=igrid
+        ipart=headp(igrid)
+        ! Loop over particles
+        do jpart=1,npart1
+          ! Save next particle   <--- Very important !!!
+          next_part=nextp(ipart)
+          ! Select only star particles
+          if ( is_star(typep(ipart)) ) then
+            if(ig==0)then
+              ig=1
+              ind_grid(ig)=igrid
+            end if
+            ip=ip+1
+            ind_part(ip)=ipart
+            ind_grid_part(ip)=ig
+          endif
+          if(ip==nvector)then
+            call feedbk(ind_grid,ind_part,ind_grid_part,ig,ip,ilevel)
+            ip=0
+            ig=0
+          end if
+          ipart=next_part  ! Go to next particle
+        end do
+        ! End loop over particles
+      end if
+      igrid=next(igrid)   ! Go to next grid
+    end do
+    ! End loop over grids
+    if(ip>0)call feedbk(ind_grid,ind_part,ind_grid_part,ig,ip,ilevel)
+
+    !tracer 
+#ifdef MC_tracer   
+    ! Reloop over tracer particles
+    if (MC_tracer) then
+      igrid = headl(icpu,ilevel)
+      ! Loop over grids
+      do jgrid=1,numbl(icpu,ilevel)
         npart1=numbp(igrid)  ! Number of particles in the grid
-        npart2=0
-
-        ! Count star particles
-        if(npart1>0)then
-           ipart=headp(igrid)
-           ! Loop over particles
-           do jpart=1,npart1
-              ! Save next particle   <--- Very important !!!
-              next_part=nextp(ipart)
-              if ( is_star(typep(ipart)) ) then
-                 npart2=npart2+1
-              endif
-              ipart=next_part  ! Go to next particle
-           end do
-        endif
-
-        ! Gather star particles
-        if(npart2>0)then
-           ig=ig+1
-           ind_grid(ig)=igrid
-           ipart=headp(igrid)
-           ! Loop over particles
-           do jpart=1,npart1
-              ! Save next particle   <--- Very important !!!
-              next_part=nextp(ipart)
-              ! Select only star particles
-              if ( is_star(typep(ipart)) ) then
-                 if(ig==0)then
-                    ig=1
-                    ind_grid(ig)=igrid
-                 end if
-                 ip=ip+1
-                 ind_part(ip)=ipart
-                 ind_grid_part(ip)=ig
-              endif
-              if(ip==nvector)then
-                 call feedbk(ind_grid,ind_part,ind_grid_part,ig,ip,ilevel)
-                 ip=0
-                 ig=0
-              end if
-              ipart=next_part  ! Go to next particle
-           end do
-           ! End loop over particles
-        end if
-        igrid=next(igrid)   ! Go to next grid
-     end do
-     ! End loop over grids
-     if(ip>0)call feedbk(ind_grid,ind_part,ind_grid_part,ig,ip,ilevel)
+        ! Loop over tracer particles
+        ipart = headp(igrid)
+        do jpart = 1, npart1
+          if (is_star_tracer(typep(ipart))) then
+            call ranf(tracer_seed, rand)
+            ! Detach particles
+            if (rand < tmpp(partp(ipart))) then
+              typep(ipart)%family = FAM_TRACER_GAS
+              ! Change here to tag particles that were on a star
+              move_flag(ipart) = 1
+            end if
+          end if
+          ipart = nextp(ipart)
+        end do
+        ! End loop over tracer
+        igrid = next(igrid) ! Go to next gird
+      end do
+      ! End loop over grids
+    end if
+#endif   
+    !tracer 
   end do
   ! End loop over cpus
 
@@ -359,6 +404,16 @@ subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
               zloss=yield+(1d0-yield)*zp(ind_part(j))
               mzloss(j)=mzloss(j)+mejecta*zloss/vol_loc(j)
            endif
+           !tracer 
+#ifdef MC_tracer 
+           ! MC Tracer =================================================
+           ! Storing mass loss. Compute this *before* changing the star mass.
+           if (MC_tracer) then
+            tmpp(ind_part(j))=mejecta/mp(ind_part(j))
+           end if
+           ! End MC Tracer =============================================
+#endif 
+           !tracer 
            ! Reduce star particle mass
            mp(ind_part(j))=mp(ind_part(j))-mejecta
            ! Boost SNII energy and depopulate accordingly
@@ -610,6 +665,16 @@ subroutine kinetic_feedback
   endif
   ! Loop over levels
   ip=0
+  !tracer 
+#ifdef MC_tracer
+  ! MC Tracer ==============================================
+  ! Reset tmpp, that will contain the relative variation of mass
+  ! of the (exploded) star particles
+  if (MC_tracer) then
+    tmpp(:) = 0
+  end if
+#endif 
+  !tracer 
   do icpu=1,ncpu
      igrid=headl(icpu,levelmin)
      ! Loop over grids
@@ -630,6 +695,17 @@ subroutine kinetic_feedback
                  vSN(iSN,1)=vp(ipart,1)
                  vSN(iSN,2)=vp(ipart,2)
                  vSN(iSN,3)=vp(ipart,3)
+                 !tracer 
+#ifdef MC_tracer
+                 ! MC Tracer ===============================
+                 ! The mass has already been removed from the star at
+                 ! the formation of the star (see star_formation.f90).
+                 if (MC_tracer) then
+                   tmpp(ipart) = eta_sn
+                 end if
+                 ! End MC Tracer ===========================
+#endif  
+                 !tracer  
                  mSN(iSN)=mp(ipart)
                  sSN(iSN)=dble(-idp(ipart))*mstar
                  if(metal)ZSN(iSN)=zp(ipart)
@@ -864,6 +940,11 @@ subroutine Sedov_blast(xSN,vSN,mSN,sSN,ZSN,indSN,vol_gas,dq,ekBlast,nSN)
   use hydro_commons
   use constants, only: M_sun, pc2cm
   use mpi_mod
+  !tracer 
+#ifdef MC_tracer
+  use utils, only : pi
+#endif 
+  !tracer 
   implicit none
   !------------------------------------------------------------------------
   ! This routine merges SN using the FOF algorithm.
@@ -880,6 +961,16 @@ subroutine Sedov_blast(xSN,vSN,mSN,sSN,ZSN,indSN,vol_gas,dq,ekBlast,nSN)
   real(dp),dimension(1:nSN,1:3)::xSN,vSN,dq
   integer ,dimension(1:nSN)::indSN
   logical ,dimension(1:nvector),save::ok
+
+  !tracer 
+#ifdef MC_tracer
+  ! MC Tracer =================================================
+  integer :: ipart, jpart, next_part, npart1
+  real(dp) :: rand1, rand2, rand3, rand_r, rand_theta, rand_phi
+  real(dp), dimension(1:ndim) :: new_xp
+  ! End MC Tracer =============================================
+#endif 
+  !tracer 
 
   if(nSN==0)return
   if(verbose)write(*,*)'Entering Sedov_blast'
@@ -1008,10 +1099,55 @@ subroutine Sedov_blast(xSN,vSN,mSN,sSN,ZSN,indSN,vol_gas,dq,ekBlast,nSN)
 
         end do
         ! End loop over cells
-     end do
-     ! End loop over grids
-  end do
-  ! End loop over levels
+
+        !tracer 
+#ifdef MC_tracer
+        ! Now move tracer particles
+        if (MC_tracer) then
+          do i = 1, ngrid
+            ! Loop over particles
+            npart1 = numbp(ind_grid(i))  ! Number of particles in the grid
+            ! Count old enough star particles that have not exploded
+            if(npart1>0)then
+              ipart=headp(igrid)
+              ! Loop over particles
+              do jpart=1,npart1
+                ! Save next particle   <--- Very important !!!
+                next_part=nextp(ipart)
+                if (is_star_tracer(typep(ipart))) then
+                  call ranf(tracer_seed, rand1)
+                  ! Detach particles
+                  if (rand1 < tmpp(partp(ipart))) then
+                    move_flag(ipart) = 1
+                    ! Generate a random position within the explosion radius.
+                    ! See https://math.stackexchange.com/questions/87230/picking-random-points-in-the-volume-of-sphere-with-uniform-probability
+                    call ranf(tracer_seed, rand1)
+                    call ranf(tracer_seed, rand2)
+                    call ranf(tracer_seed, rand3)
+                    rand_r = rand1**(1._dp/3._dp) * rmax
+                    rand_theta = acos(2*rand2 - 1)
+                    rand_phi = 2*pi * rand3
+                    new_xp(1) = rand_r * sin(rand_theta) * cos(rand_phi)
+                    new_xp(2) = rand_r * sin(rand_theta) * sin(rand_phi)
+                    new_xp(3) = rand_r * cos(rand_theta)
+                    xp(ipart, :) = xp(ipart, :) + new_xp(:)
+                    typep(ipart)%family = FAM_TRACER_GAS
+                    typep(ipart)%tag = typep(ipart)%tag + 1
+                    ! Change here to tag particles that were on a star
+                  end if
+                end if
+                ipart=next_part  ! Go to next particle
+              end do
+              ! End loop over particles
+            endif
+          end do ! End loop over cached grids
+        end if
+#endif 
+        !tracer
+      end do
+      ! End loop over grids
+    end do
+    ! End loop over levels
 
   do iSN=1,nSN
      if(vol_gas(iSN)==0d0)then
@@ -2213,6 +2349,17 @@ subroutine mechanical_feedback_fine(ilevel,icount)
   real(dp),parameter::myr2s=3.15576000d+13
   real(dp)::ttsta
   logical::ok,done_star
+
+  !tracer 
+#ifdef MC_tracer
+  ! MC Tracer =================================================
+  real(dp)::rand
+  real(dp)::new_xp(1:ndim)
+  integer :: irand
+  ! End MC Tracer =============================================
+#endif 
+  !tracer 
+
 #ifdef RT
   real(dp),allocatable,dimension(:)::L_star
   real(dp)::Z_star,age,L_star_ion
@@ -2265,6 +2412,15 @@ subroutine mechanical_feedback_fine(ilevel,icount)
   mloadSN_comm=0d0;mZloadSN_comm=0d0;iSN_comm=0
   floadSN_comm=0d0;eloadSN_comm=0d0
 #endif
+
+  !tracer 
+#ifdef MC_tracer
+    ! MC Tracer =================================================
+  ! Reset tmpp array that contains the probability to move away from cell
+  if (MC_tracer) tmpp(:) = 0
+  ! End MC Tracer
+#endif 
+  !tracer 
 
   ! Type II Supernova frequency per Msun; irrelevant for BPASS_v2
   snII_freq = eta_sn / M_SNII
@@ -2380,6 +2536,15 @@ subroutine mechanical_feedback_fine(ilevel,icount)
                        mch8(ind_son,ich) = mch8(ind_son,ich) + mejecta*Zejecta_chem_II(ich)
                     end do 
 #endif
+
+                    !tracer 
+#ifdef MC_tracer
+                    ! MC Tracer =================================================
+                    ! Storing mass loss
+                    if (MC_tracer) tmpp(ipart) = mejecta/mp(ipart)
+                    ! End MC Tracer =============================================
+#endif 
+                    !tracer 
                     ! subtract the mass return
                     mp(ipart)=mp(ipart)-mejecta
                   
@@ -2455,6 +2620,48 @@ subroutine mechanical_feedback_fine(ilevel,icount)
         call mech_fine(ind_grid,ind_pos_cell,ip,ilevel,nSNe,mSNe,pSNe,mZSNe,nphSNe,mchSNe)
         ip=0
      endif
+
+    !tracer 
+#ifdef MC_tracer
+    if (MC_tracer) then
+      ! MC Tracer =================================================
+      ! Loop over grids
+      igrid = headl(icpu, ilevel)
+      do jgrid = 1, numbl(icpu, ilevel)
+        npart1 = numbp(igrid)  ! Number of particles in the grid
+        ipart = headp(igrid)
+        ! Loop over tracer particles
+        do jpart = 1, npart1
+          next_part=nextp(ipart)
+          if (is_star_tracer(typep(ipart))) then
+            ! Detach particle if required
+            call ranf(tracer_seed, rand)
+            ! Detach particles
+            if (rand < tmpp(partp(ipart))) then
+              typep(ipart)%family = FAM_TRACER_GAS
+              ! Change here to tag the particle with the star id
+              typep(ipart)%tag = typep(ipart)%tag + 1
+              move_flag(ipart) = 1
+              ! Detached, now decide where to move it
+              call ranf(tracer_seed, rand)
+              do idim = 1, ndim
+                ! Draw number between 1 and nSNnei
+                irand = floor(rand * nSNnei) + 1
+                new_xp(idim) = xSNnei(idim, irand)*dx
+              end do
+              do idim = 1, ndim
+                xp(ipart, idim) = xp(ipart, idim) + new_xp(idim)
+              end do
+            end if
+          end if
+          ipart = next_part ! Go to next particle
+        end do ! End loop over particles
+        igrid=next(igrid)   ! Go to next grid
+      end do ! End loop over grids
+      ! End MC Tracer =============================================
+    end if
+#endif   
+    !tracer 
 
   end do ! End loop over cpus
 

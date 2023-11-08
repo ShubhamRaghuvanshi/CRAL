@@ -469,6 +469,8 @@ subroutine move1(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
      endif
   end do
 
+  !sinktest
+#ifdef SINKTEST  
   ! For sink cloud particle only
   if(sink)then
      ! Overwrite cloud particle velocity with sink velocity
@@ -481,6 +483,8 @@ subroutine move1(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
         end do
      end do
   end if
+  !sinktest
+#endif   
 
   ! Store velocity
   do idim=1,ndim

@@ -1,5 +1,5 @@
 
-subroutine clean_end
+subroutine clean_finish 
   !---------------------------
   ! Properly end the run. 
   !---------------------------
@@ -21,7 +21,7 @@ subroutine clean_end
   call deallocate_poisson
 
   stop
-end subroutine clean_end
+end subroutine clean_finish
 
 subroutine clean_stop
   !-----------------------------------------------------

@@ -29,11 +29,16 @@ subroutine read_params
   namelist/run_params/clumpfind,cosmo,pic,sink,lightcone,poisson,hydro,rt,verbose,debug &
        & ,nrestart,ncontrol,nstepmax,nsubcycle,nremap,ordering &
        & ,bisec_tol,static,overload,cost_weighting,aton,nrestart_quad,restart_remap &
-       & ,static_dm,static_gas,static_stars,convert_birth_times,use_proper_time,remap_pscalar
+       !sinktest
+#ifdef SINKTEST
+       & ,read_ic_sink, sinkprops  
+#endif 
+       !sinktest
+       & ,static_dm,static_gas,static_stars,convert_birth_times,use_proper_time,remap_pscalar 
   namelist/output_params/noutput,foutput,aout,tout &
        & ,tend,delta_tout,aend,delta_aout,gadget_output,walltime_hrs,minutes_dump
   namelist/amr_params/levelmin,levelmax,ngridmax,ngridtot &
-       & ,npartmax,nparttot,nexpand,boxlen,nlevel_collapse
+       & ,npartmax,nparttot,nexpand,boxlen,nlevel_collapse  
   namelist/poisson_params/epsilon,gravity_type,gravity_params &
        & ,cg_levelmin,cic_levelmax
   namelist/lightcone_params/thetay_cone,thetaz_cone,zmax_cone
@@ -43,7 +48,19 @@ subroutine read_params
        & ,imovout,imov,tstartmov,astartmov,tendmov,aendmov,proj_axis,movie_vars_txt &
        & ,theta_camera,phi_camera,dtheta_camera,dphi_camera,focal_camera,dist_camera,ddist_camera &
        & ,perspective_camera,smooth_frame,shader_frame,tstart_theta_camera,tstart_phi_camera &
+       !sinktest
+#ifdef SINKTEST
+       &, follow_sink  
+#endif   
+       !sinktest
        & ,tend_theta_camera,tend_phi_camera,method_frame,varmin_frame,varmax_frame
+
+       !tracer
+#ifdef MC_tracer           
+  namelist/tracer_params/ MC_tracer, tracer, tracer_feed, tracer_feed_fmt, tracer_mass, &
+       tracer_first_balance_part_per_cell, tracer_first_balance_levelmin, r_tracer,c_tracer
+#endif 
+      !tracer    
 
   ! MPI initialization
 #ifndef WITHOUTMPI
@@ -156,6 +173,14 @@ subroutine read_params
   rewind(1)
   read(1,NML=amr_params)
   rewind(1)
+  !tracer
+#ifdef MC_tracer
+  read(1,NML=tracer_params,END=84)
+84 continue
+  if (tracer_first_balance_levelmin <= 0) tracer_first_balance_levelmin = levelmax + 1
+  rewind(1)
+#endif   
+  !tracer
   read(1,NML=lightcone_params,END=83)
 83 continue
   rewind(1)
@@ -255,6 +280,17 @@ subroutine read_params
      npartmax=int(nparttot/int(ncpu,kind=8),kind=4)
   endif
   if(myid>1)verbose=.false.
+
+  !sinktest 
+#ifndef SINKTEST
+  if(sink) then 
+    if (myid==1) write(*,*) 'Error in the namelist:'
+    if (myid==1) write(*,*) 'sink should be set to zero without SINKTEST defined'
+    nml_ok = .false.
+  endif   
+#endif  
+  !sinktest 
+
   if(sink.and.(.not.pic))then
      pic=.true.
   endif
@@ -265,14 +301,44 @@ subroutine read_params
   !   poisson=.true.
   !endif
 
+  !sinktest
+#ifdef SINKTEST
+    if (sink .and. .not. (ndim .eq.  3) ) then
+    if (myid==1) write(*,*) 'Error in the namelist:'
+    if (myid==1) write(*,*) 'With sinks, ndim should be 3'
+    nml_ok = .false.
+  end if
+  ! Check that we allow for sinks if needed
+  if (sink .and. nsinkmax <= 0) then
+    if (myid==1) write(*,*) 'Error in the namelist:'
+    if (myid==1) write(*,*) 'With sinks, nsinkmax should be > 0'
+    nml_ok = .false.
+  end if
+#endif 
+  !sinktest 
+  
+
   call read_hydro_params(nml_ok)
 #ifdef RT
   call read_rt_params(nml_ok)
 #endif
-#if NDIM==3
+
+  !sinktest 
+#ifdef SINKTEST
   if (sink)call read_sink_params
-  if (clumpfind .or. sink)call read_clumpfind_params
+#endif 
+  !sinktest 
+
+!#if NDIM==3
+!  if (sink)call read_sink_params
+!  if (clumpfind .or. sink)call read_clumpfind_params
+!#endif
+
+#if NDIM==3
+!  if (sink)call read_sink_params
+  if (clumpfind )call read_clumpfind_params
 #endif
+
   if (movie)call set_movie_vars
 
   close(1)
@@ -321,6 +387,24 @@ if(SFdiagnostics)then
         write(SF_filenr,*)"# 'nstep' 'index' 'ilevel' 'rho [H/cc]' 'x [kpc]' 'y [kpc]' 'z [kpc]' 'mstar [Msun]' 'tform [s]' 'aexp'"  !Change based on pm/sf.f90
     endif
 endif
+
+  !tracer 
+#ifdef MC_tracer
+  if(MC_tracer .and. (.not. tracer))then
+    write(*,*)'You have activate the MC tracer but not the tracers.'
+    call clean_stop
+  end if
+
+  if(MC_tracer .and. (.not. pic)) then
+    write(*,*)'You have activate the MC tracer PIC is false.'
+    call clean_stop
+  end if
+
+  if ((r_tracer>0).and.(c_tracer(1)<0))then
+    c_tracer(1)=boxlen/2
+  endif
+#endif 
+  !tracer 
 
   !-----------------------------------
   ! Rearrange level dependent arrays

@@ -14,7 +14,11 @@ module constants
   ! * NIST - National Institute of Standards and Technology
   ! * IAU - Internatonal Astronomical Union resolution
   real(dp),parameter ::hplanck      = 6.6260702d-27 ! Planck const. [erg s]; SI
+  real(dp),parameter:: hp=6.6262d-27                !            Planck const   [erg sec ]
+
   real(dp),parameter ::eV2erg       = 1.6021766d-12 ! Electronvolt [erg]; SI
+  real(dp),parameter::eV_to_erg=1.6022d-12        ! eV to erg conversion constant
+
   real(dp),parameter ::kB           = 1.3806490d-16 ! Boltzmann const. [erg K-1]; SI
   real(dp),parameter ::c_cgs        = 2.9979246d+10 ! Speed of light [cm s-1]; SI
   real(dp),parameter ::a_r          = 7.5657233d-15 ! Radiation density const. [erg cm-3 K-4]; SI (derived)

@@ -170,11 +170,15 @@ subroutine output_frame()
   call MPI_BARRIER(MPI_COMM_WORLD,info)
 #endif
 
+  !sinktest
+#ifdef SINKTEST
   ! sink filename
   if(sink)then
     sinkfile = trim(moviedir)//'sink_'//trim(istep_str)//'.txt'
     if(myid==1.and.proj_ind==1) call output_sink_csv(sinkfile)
   endif
+#endif 
+  !sinktest   
 
   if(levelmax_frame==0)then
      nlevelmax_frame=nlevelmax

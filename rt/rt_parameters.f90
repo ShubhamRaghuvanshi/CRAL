@@ -94,7 +94,15 @@ module rt_parameters
   integer,dimension(nGroups)::iGroups=1                          ! Start indices of groups
   real(dp),dimension(nGroups,nIons)::group_csn=0, group_cse=0    !    Cross sections (cm2)
   real(dp),dimension(nGroups)::group_egy=0                       !  Avg photon energy (ev)
+ 
+  !!!AGNRT
   real(dp),dimension(nGroups)::group_egy_AGNfrac=0               !  Fraction of AGN energy
+  real(dp),dimension(nGroups)::group_agnegy_frac=0               !  Fraction of agn energy
+  real(dp),dimension(nGroups,nIons)::group_csn_agn=0, group_cse_agn=0 ! Cross sections (cm2)
+  real(dp),dimension(nGroups)::group_egy_agn=0                   !  Avg photon energy (ev)
+  logical,dimension(nGroups)::group_sed_update=.true.            !   Update SED properties
+  !!!AGNRT
+
   real(dp),dimension(nGroups)::groupL0=13.60                     ! Wavelength lower limits
   real(dp),dimension(nGroups)::groupL1=0                         ! Wavelength upper limits
   integer,dimension(nIons)::spec2group=0                 !Ion -> group # in recombinations
@@ -185,4 +193,5 @@ module rt_parameters
   real(dp),allocatable::halopropz(:)
 #endif
 
+ 
 end module rt_parameters

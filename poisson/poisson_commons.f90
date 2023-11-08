@@ -8,6 +8,13 @@ module poisson_commons
 
   real(udp),allocatable,dimension(:)  ::rho_top   ! Density at last CIC level
 
+  !sinktest
+#ifdef SINKTEST
+  real(dp),allocatable,dimension(:)  ::rho_star      ! Star density
+  !real(dp),allocatable,dimension(:)  ::star_rho_top   ! Star density at the BH zoom level
+#endif 
+  !sinktest
+
   ! Multigrid lookup table for amr -> mg index mapping
   integer, allocatable, dimension(:) :: lookup_mg   ! Lookup table
 

@@ -40,6 +40,10 @@ NCR=0
 NENER = 0+$(NCR)
 # Number of passive scalars
 NPSCAL = 0
+# Activate SINK particles 
+SINK=0
+#Activate MC tracers 
+MC_TRACER=0
 
 # Compute NVAR
 NVAR = 2+$(NDIM)+2#+3 for metallicity and hydroscalar for virial sf+IR Trap
@@ -70,6 +74,15 @@ endif
 ifeq ($(RT),1)
    DEFINES += -DRT -DNIONS=$(NIONS) -DNGROUPS=$(NGROUPS)
 endif
+
+ifeq ($(SINK),1)
+   DEFINES += -DSINKTEST 
+endif
+
+ifeq ($(MC_TRACER),1)
+   DEFINES += -DMC_tracer
+endif
+
 
 #############################################################################
 # Fortran compiler options and directives
@@ -163,8 +176,17 @@ AMROBJ = read_params.o init_amr.o init_time.o init_refine.o adaptive_loop.o \
 # Particle-Mesh objects
 PMOBJ = init_part.o output_part.o rho_fine.o synchro_fine.o move_fine.o \
         newdt_fine.o particle_tree.o add_list.o remove_list.o star_formation.o \
-        sink_particle.o feedback.o clump_finder.o clump_merger.o \
-        flag_formation_sites.o init_sink.o output_sink.o
+        feedback.o clump_finder.o clump_merger.o 
+
+ifeq ($(SINK),1)
+   PMOBJ += sink_particle.o flag_formation_sites.o init_sink.o output_sink.o
+	 					sink_particle_tracer.o utils.o
+endif
+
+ifeq ($(MC_TRACER),1)
+   PMOBJ += tracer_utils.o sink_particle_tracer.o
+endif
+
 # Poisson solver objects
 POISSONOBJ = init_poisson.o phi_fine_cg.o interpol_phi.o force_fine.o \
              multigrid_coarse.o multigrid_fine_commons.o multigrid_fine_fine.o \

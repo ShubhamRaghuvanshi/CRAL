@@ -104,7 +104,7 @@ subroutine read_hydro_params(nml_ok)
 
   ! Cooling / basic chemistry parameters
   namelist/cooling_params/cooling,metal,isothermal,haardt_madau,J21 &
-       & ,a_spec,self_shielding, z_ave,z_reion,ind_rsink,T2max,neq_chem
+       & ,a_spec,self_shielding, z_ave,z_reion,T2max,neq_chem
 
   ! Star formation parameters
   namelist/sf_params/m_star,n_star,T2_star,g_star,del_star &
@@ -332,11 +332,11 @@ subroutine read_hydro_params(nml_ok)
   !--------------------------------------------------
   ! Check ind_rsink
   !--------------------------------------------------
-  if(ind_rsink<=0.0d0)then
-     if(myid==1)write(*,*)'Error in the namelist'
-     if(myid==1)write(*,*)'Check ind_rsink'
-     nml_ok=.false.
-  end if
+  !if(ind_rsink<=0.0d0)then
+  !   if(myid==1)write(*,*)'Error in the namelist'
+  !   if(myid==1)write(*,*)'Check ind_rsink'
+  !   nml_ok=.false.
+  !end if
 
   !--------------------------------------------------
   ! Check for feedback and SF consistency

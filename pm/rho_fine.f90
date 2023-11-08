@@ -240,6 +240,10 @@ subroutine rho_from_current_level(ilevel)
   integer,dimension(1:nvector),save::ind_part,ind_grid_part
   real(dp),dimension(1:nvector,1:ndim),save::x0
 
+  !tracer 
+  integer :: counter
+  !tracer 
+
   ! Mesh spacing in that level
   dx=0.5D0**ilevel
 
@@ -256,15 +260,29 @@ subroutine rho_from_current_level(ilevel)
            ind_grid(ig)=igrid
            ipart=headp(igrid)
 
+           !tracer 
+           counter = 0
+           !tracer 
+
            ! Loop over particles
            do jpart=1,npart1
               if(ig==0)then
                  ig=1
                  ind_grid(ig)=igrid
               end if
-              ip=ip+1
-              ind_part(ip)=ipart
-              ind_grid_part(ip)=ig
+
+              !tracer 
+              ! MC Tracer patch
+              if (is_not_tracer(typep(ipart))) then
+                 ip=ip+1
+                 ind_part(ip)=ipart
+                 ind_grid_part(ip)=ig
+                 ! Count the number of non-tracers
+                 counter = counter + 1
+              end if
+              ! End MC Tracer patch
+              !tracer 
+
               if(ip==nvector)then
                  ! Lower left corner of 3x3x3 grid-cube
                  do idim=1,ndim
@@ -282,11 +300,19 @@ subroutine rho_from_current_level(ilevel)
 #endif
                  ip=0
                  ig=0
+                 !tracer 
+                  counter=0
+                 !tracer
               end if
               ipart=nextp(ipart)  ! Go to next particle
            end do
            ! End loop over particles
 
+          !tracer 
+          if (counter == 0 .and. ig > 0) then
+            ig = ig - 1
+          end if 
+          !tracer
         end if
 
         igrid=next(igrid)   ! Go to next grid
@@ -547,14 +573,34 @@ subroutine cic_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
 
   ! Update mass density and number density fields
   do ind=1,twotondim
+    do j=1,np
+      ok(j)=(igrid(j,ind)>0).and.is_not_tracer(fam(j))
+    end do
 
-     do j=1,np
-        ok(j)=(igrid(j,ind)>0).and.is_not_tracer(fam(j))
-     end do
-
-     do j=1,np
+    !sinktest 
+#ifdef SINKTEST
+    if (.not. point_mass_sink) then
+      do j=1,np
         vol2(j)=mmm(j)*vol(j,ind)/vol_loc
-     end do
+      end do
+    else
+      do j=1,np
+        vol2(j)=mmm(j)*vol(j,ind)/vol_loc
+        if (is_cloud(fam(j))) then
+          if (is_central_cloud(fam(j)).and. .not.(direct_force_sink(-idp(ind_part(j))))) then
+            vol2(j)=vol(j,ind)/vol_loc*msink(-idp(ind_part(j)))
+          else
+            vol2(j)=0d0
+          end if
+        end if
+      end do
+    end if
+#else 
+    !sinktest 
+    do j=1,np
+      vol2(j)=mmm(j)*vol(j,ind)/vol_loc
+    end do
+#endif 
 
      if(cic_levelmax==0.or.ilevel<=cic_levelmax)then
         do j=1,np

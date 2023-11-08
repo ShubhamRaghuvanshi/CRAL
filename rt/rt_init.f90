@@ -49,6 +49,15 @@ SUBROUTINE rt_init
 
   if(rt_star .or. sedprops_update .ge. 0) &
      call init_SED_table    ! init stellar energy distribution properties
+
+  !sinkagn_rt 
+#ifdef SINKAGN_RT 
+  if(rt_AGN) then 
+    call init_AGNSED_table    ! init stellar energy distribution properties 
+  endif 
+  !sinkagn_rt
+#endif 
+
   if(rt .and. .not. hydro) then
      if(myid==1) then
         write(*,*) 'hydro must be turned on when running radiative transfer.'
@@ -65,6 +74,11 @@ SUBROUTINE rt_init
   if(rt .and. rt_nsource .gt. 0) rt_advect=.true.
   if(rt .and. rt_nregion .gt. 0) rt_advect=.true.
   if(rt .and. rt_AGN ) rt_advect=.true.
+  !sinkagn_rt
+#ifdef SINKAGN_RT
+  if(rt .and. rt_AGN .and. myid==1) write(*,*) 'Radiation from AGN enabled'
+#endif
+  !sinkagn_rt
   ! UV propagation is checked in set_model
   ! Star feedback is checked in amr_step
 
@@ -76,10 +90,10 @@ SUBROUTINE rt_init
   end do
   if(trim(rt_flux_scheme).eq.'hll') rt_use_hll=.true.
   if(rt_use_hll) call read_hll_eigenvalues
+
   tot_cool_loopcnt=0 ; max_cool_loopcnt=0 ; n_cool_cells=0
   loopCodes=0
   tot_nPhot=0d0 ;  step_nPhot=0d0; step_nStar=0d0; step_mStar=0d0
-
 END SUBROUTINE rt_init
 
 !*************************************************************************
@@ -197,6 +211,13 @@ SUBROUTINE read_rt_params(nml_ok)
   if(nGroups.le.0) rt=.false. ! No sense  doing rt if there are no photons
   if(.not. rt .and. .not. rt_star) sedprops_update=-1
 
+  !sinkagn_rt
+  if (.not. sink) then 
+    rt_AGN = .false.
+    if(myid==1)write(*,*) "rt_AGN only works with sink enabled"
+    nml_ok=.false.
+  !sinkagn_rt 
+
   if(rt_err_grad_n .gt. 0. .or. rt_err_grad_xHII .gt. 0.                 &
        .or. rt_err_grad_xHI .gt. 0.) rt_refine=.true.
 
@@ -251,6 +272,7 @@ SUBROUTINE read_rt_params(nml_ok)
         if(myid==1) then
            write(*,*) 'Not enough variables for ionization fractions'
            write(*,*) 'Have NIONS=',NIONS
+           write(*,*) 'Need NIONS=',nIonsUsed
            write(*,*) 'STOPPING!'
         endif
         nml_ok=.false.
@@ -263,6 +285,25 @@ SUBROUTINE read_rt_params(nml_ok)
            write(*,*) 'Probably no harm, so still continuing...'
         endif
      endif
+    !sinkagn_rt
+#ifdef SINKAGN_RT
+    ! AGNRT: for now, only works with 3 standard groups+ions
+    if (rt_AGN) then
+      if(nIonsUsed.eq.3 .and. nGroups.eq.3 .and. isHe .and. .not. isH2) then
+        ! All is fine for AGN RT
+        if(myid==1) write(*,*) 'Running with AGN radiation'
+      else
+        if(myid==1) then
+          write(*,*) 'AGN radiation is only implemented for:'
+          write(*,*) '- NIONS=3, while using NIONS=',nIonsUsed
+          write(*,*) '- nGroups=3, while using nGroups=',nGroups
+          write(*,*) '- no H2, but Helium ionizing radiation'
+        end if
+        nml_ok=.false.
+      end if
+    end if
+#endif 
+    !sinkagn_rt
      if(myid==1) then
         write(*,*) 'Number of ionization fractions is:',nIonsUsed
         write(*,*) 'The indexes are iHI, iHII, iHeII, iHeIII ='              &
@@ -288,6 +329,11 @@ SUBROUTINE read_rt_groups()
   integer::i,igroup_HI=0, igroup_HII=0, igroup_HeII=0, igroup_HeIII=0
 !-------------------------------------------------------------------------
   namelist/rt_groups/group_csn, group_cse, group_egy, spec2group         &
+      !sinkagn_rt
+#ifdef SINKAGN_RT
+      & , group_agnegy_frac, group_sed_update                           &
+#endif 
+      !sinkagn_rt
        & , groupL0, groupL1, kappaAbs, kappaSc, group_egy_AGNfrac
   if(myid==1) then
      write(*,'(" Working with ",I2," photon groups and  "                &
@@ -297,8 +343,12 @@ SUBROUTINE read_rt_groups()
 
   if(nGroups .le. 0) then
      rt = .false.
+     !sinkagn_rt
+     rt_AGN = .false.  
+     !sinkagn_rt
      return
   endif
+
 #if NGROUPS>0
   !  Use H2, HI, HeI, HeII ionization energies  as default group intervals
   groupL0(1:min(nGroups,nIons))=ionEvs(1:min(nGroups,nIons))! Lower bounds
@@ -321,6 +371,15 @@ SUBROUTINE read_rt_groups()
 
   ! Default groups are all blackbodies at 10^5 Kelvin:
   group_csn=0d0 ; group_cse=0d0 ; group_egy=0d0         ! Default all zero
+
+  !sinkagn_rt
+#ifdef SINKAGN_RT
+  if (rt_AGN) then
+     group_csn_agn=0.0_dp; group_cse_agn=0.0_dp; group_egy_agn=0.0_dp
+  end if
+#endif 
+  !sinkagn_rt
+
   if(igroup_HI .gt. 0) then
      if(ixHI .gt. 0) then                                ! H2 dissociation
         group_csn(igroup_HI,ixHI)=2.1d-19
@@ -336,36 +395,70 @@ SUBROUTINE read_rt_groups()
      group_csn(igroup_HII,ixHII)=3.007d-18                ! HI ionization
      group_cse(igroup_HII,ixHII)=2.781d-18
      group_egy(igroup_HII)=18.85
+     !sinkagn_rt
+#ifdef SINKAGN_RT
+     if(rt_AGN) then
+       group_csn_agn(igroup_HII, ixHII) = 3.181d-18
+       group_cse_agn(igroup_HII, ixHII) = 2.990d-18
+       group_egy_agn(igroup_HII) = 18.29
+     end if
+#endif  
+     !sinkagn_rt
   endif
   if(igroup_HeII .gt. 0) then
-     if(ixHI .gt. 0) then                  ! H2 ionization by HeI photons
-        group_csn(igroup_HeII,ixHI)=2.9d-18
-        group_cse(igroup_HeII,ixHI)=2.8d-18
-     endif
-     group_csn(igroup_HeII,ixHII)=5.687d-19! HI ionization by HeI photons
-     group_cse(igroup_HeII,ixHII)=5.042d-19
-     if(ixHeII .gt. 0) then                              ! HeI ionization
-        group_csn(igroup_HeII,ixHeII)=4.478d-18   
-        group_cse(igroup_HeII,ixHeII)=4.130d-18
-     endif
-     group_egy(igroup_HeII)=35.079
+    if(ixHI .gt. 0) then                  ! H2 ionization by HeI photons
+      group_csn(igroup_HeII,ixHI)=2.9d-18
+      group_cse(igroup_HeII,ixHI)=2.8d-18
+    endif
+    group_csn(igroup_HeII,ixHII)=5.687d-19! HI ionization by HeI photons
+    group_cse(igroup_HeII,ixHII)=5.042d-19
+    if(ixHeII .gt. 0) then                              ! HeI ionization
+      group_csn(igroup_HeII,ixHeII)=4.478d-18   
+      group_cse(igroup_HeII,ixHeII)=4.130d-18
+    endif
+    group_egy(igroup_HeII)=35.079
+    !sinkagn_rt
+#ifdef SINKAGN_RT
+    if (rt_AGN) then
+      group_csn_agn(igroup_HeII,ixHII) = 5.094d-19
+      group_cse_agn(igroup_HeII,ixHII) = 4.663d-19
+      group_csn_agn(igroup_HeII,ixHeII) = 4.235d-18
+      group_cse_agn(igroup_HeII,ixHeII) = 3.993d-18
+      group_egy_agn(igroup_HeII) = 35.63
+    end if
+#endif 
+    !sinkagn_rt
   endif
   if(igroup_HeIII .gt. 0) then
-     if(ixHI .gt. 0) then                 ! H2 ionization by HeII photons
-        group_csn(igroup_HeIII,ixHI)=4.1d-19 
-        group_cse(igroup_HeIII,ixHI)=4.1d-19
-     endif
-     group_csn(igroup_HeIII,ixHII)=7.889d-20  ! HI ioniz. by HeII photons
-     group_cse(igroup_HeIII,ixHII)=7.456d-20
-     if(ixHeII .gt. 0) then                  ! HeI ioniz. by HeII photons
-        group_csn(igroup_HeIII,ixHeII)=1.197d-18 
-        group_cse(igroup_HeIII,ixHeII)=1.142d-18
-     endif
-     if(ixHeIII .gt. 0) then                            ! HeII ionization
-        group_csn(igroup_HeIII,ixHeIII)=1.055d-18     
-        group_cse(igroup_HeIII,ixHeIII)=1.001d-18
-     endif
-     group_egy(igroup_HeIII)=65.666
+    if(ixHI .gt. 0) then                 ! H2 ionization by HeII photons
+      group_csn(igroup_HeIII,ixHI)=4.1d-19 
+      group_cse(igroup_HeIII,ixHI)=4.1d-19
+    endif
+    group_csn(igroup_HeIII,ixHII)=7.889d-20  ! HI ioniz. by HeII photons
+    group_cse(igroup_HeIII,ixHII)=7.456d-20
+    if(ixHeII .gt. 0) then                  ! HeI ioniz. by HeII photons
+      group_csn(igroup_HeIII,ixHeII)=1.197d-18 
+      group_cse(igroup_HeIII,ixHeII)=1.142d-18
+    endif
+    if(ixHeIII .gt. 0) then                            ! HeII ionization
+      group_csn(igroup_HeIII,ixHeIII)=1.055d-18     
+      group_cse(igroup_HeIII,ixHeIII)=1.001d-18
+    endif
+    group_egy(igroup_HeIII)=65.666
+
+    !sinkagn_rt
+#ifdef SINKAGN_RT
+    if (rt_AGN) then
+      group_csn_agn(igroup_HeIII,ixHII) = 3.877d-20
+      group_cse_agn(igroup_HeIII,ixHII) = 2.148d-20
+      group_csn_agn(igroup_HeIII,ixHeII) = 6.349d-19
+      group_cse_agn(igroup_HeIII,ixHeII) = 3.646d-19
+      group_csn_agn(igroup_HeIII,ixHeIII) = 5.359d-19
+      group_cse_agn(igroup_HeIII,ixHeIII) = 3.021d-19
+      group_egy_agn(igroup_HeIII) = 128.3
+    end if
+#endif 
+    !sinkagn_rt
   endif
 #endif
 
