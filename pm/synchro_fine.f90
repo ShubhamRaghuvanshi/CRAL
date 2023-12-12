@@ -532,17 +532,17 @@ subroutine sync(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 #ifdef SINKTEST  
   ! For sink particle only, store contribution to the sink force
   if(sink)then
-     do idim=1,ndim
-        do j=1,np
-           if ( is_cloud(typep(ind_part(j))) ) then
-              isink=-idp(ind_part(j))
-              if(.not. direct_force_sink(isink))then
-                 fsink_new(isink,idim)=fsink_new(isink,idim)+ff(j,idim)
-              endif
-           endif
-        end do
-     end do
-  end if
+    do idim=1,ndim
+      do j=1,np
+        if ( is_cloud(typep(ind_part(j))) ) then
+          isink=-idp(ind_part(j))
+          if(.not. direct_force_sink(isink))then
+            fsink_new(isink,idim)=fsink_new(isink,idim)+ff(j,idim)
+          endif
+        endif
+      end do
+    end do
+  endif
 #endif 
   !sinktest   
 
@@ -582,16 +582,16 @@ subroutine sync(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 #ifdef SINKTEST  
   ! For sink particle only, overwrite cloud particle velocity with sink velocity
   if(sink)then
-     do idim=1,ndim
-        do j=1,np
-           if ( is_cloud(typep(ind_part(j))) ) then
-              isink=-idp(ind_part(j))
-              ! Remember that vsink is half time step older than other particles
-              vp(ind_part(j),idim)=vsink(isink,idim)
-           endif
-        end do
-     end do
-  end if
+    do idim=1,ndim
+      do j=1,np
+        if ( is_cloud(typep(ind_part(j))) ) then
+          isink=-idp(ind_part(j))
+          ! Remember that vsink is half time step older than other particles
+          vp(ind_part(j),idim)=vsink(isink,idim)
+        endif
+      end do
+    end do
+  endif
 #endif 
   !sinktest 
 end subroutine sync

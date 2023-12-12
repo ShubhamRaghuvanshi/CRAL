@@ -579,22 +579,28 @@ subroutine cic_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
 
     !sinktest 
 #ifdef SINKTEST
-    if (.not. point_mass_sink) then
+    if(sink) then 
+      if (.not. point_mass_sink) then
+        do j=1,np
+          vol2(j)=mmm(j)*vol(j,ind)/vol_loc
+        end do
+      else
+        do j=1,np
+          vol2(j)=mmm(j)*vol(j,ind)/vol_loc
+          if (is_cloud(fam(j))) then
+            if (is_central_cloud(fam(j)).and. .not.(direct_force_sink(-idp(ind_part(j))))) then
+              vol2(j)=vol(j,ind)/vol_loc*msink(-idp(ind_part(j)))
+            else
+              vol2(j)=0d0
+            endif
+          endif
+        end do
+      endif
+    else 
       do j=1,np
         vol2(j)=mmm(j)*vol(j,ind)/vol_loc
-      end do
-    else
-      do j=1,np
-        vol2(j)=mmm(j)*vol(j,ind)/vol_loc
-        if (is_cloud(fam(j))) then
-          if (is_central_cloud(fam(j)).and. .not.(direct_force_sink(-idp(ind_part(j))))) then
-            vol2(j)=vol(j,ind)/vol_loc*msink(-idp(ind_part(j)))
-          else
-            vol2(j)=0d0
-          end if
-        end if
-      end do
-    end if
+      end do      
+    endif  
 #else 
     !sinktest 
     do j=1,np
@@ -671,15 +677,21 @@ subroutine cic_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
 
      ! Always refine sinks to the maximum level
      ! by setting particle number density above m_refine(ilevel)
-     if(sink_refine)then
+      !sinktest
+#ifdef SINKTEST
+    if(sink) then      
+      if(sink_refine)then
         do j=1,np
-           if ( is_cloud(fam(j)) ) then
-              ! if (direct_force_sink(-1*idp(ind_part(j))))then
-              phi(indp(j,ind))=phi(indp(j,ind))+m_refine(ilevel)
-              ! endif
-           end if
+          if ( is_cloud(fam(j)) ) then
+            ! if (direct_force_sink(-1*idp(ind_part(j))))then
+            phi(indp(j,ind))=phi(indp(j,ind))+m_refine(ilevel)
+            ! endif
+          endif
         end do
-     end if
+      endif
+    endif   
+#endif      
+      !sinktest 
   end do
 
 end subroutine cic_amr

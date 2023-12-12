@@ -1,3 +1,4 @@
+#ifdef SINKTEST
 subroutine init_sink
   use amr_commons
   use pm_commons
@@ -466,6 +467,9 @@ subroutine init_sink
      end do
   endif
 
+  if(myid==1) then 
+    call create_sink_dir
+  endif   
 
 end subroutine init_sink
 !################################################################
@@ -496,3 +500,4 @@ subroutine compute_ncloud_sink
      end do
   end do
 end subroutine compute_ncloud_sink
+#endif 

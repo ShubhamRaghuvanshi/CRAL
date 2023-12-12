@@ -28,7 +28,7 @@ subroutine adaptive_loop
 
   !sinktest
 #ifdef SINKTEST
-  character(len=1000)::filename
+  character(len=128)::filename
   logical::ic_sink=.false.
 #endif 
   !sinktest

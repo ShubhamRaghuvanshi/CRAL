@@ -215,12 +215,15 @@ subroutine newdt_fine(ilevel)
   !sinktest 
 #ifdef SINKTEST
   !Write sink file fine
-  if(output_finestep_sink)then
-    if(sink .and. nsink>0)then
-      if(ilevel==nlevelmax)then
-        call write_sink_fine
-      else if(numbtot(1,ilevel+1)==0)then
-        call write_sink_fine
+  if(sink) then 
+    if(output_finestep_sink)then
+      !if(sink .and. nsink>0)then
+      if(nsink>0)then
+        if(ilevel==nlevelmax)then
+          call write_sink_fine
+        else if(numbtot(1,ilevel+1)==0)then
+          call write_sink_fine
+        endif
       endif
     endif
   endif

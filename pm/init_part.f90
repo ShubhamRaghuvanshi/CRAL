@@ -451,14 +451,14 @@
     end select
 
     !tracer 
-#ifdef MC_tracer
+#ifdef MC_tracer 
     ! Initialize tracer particles
-    if(tracer) then
+    !if(tracer) then
+    if(MC_tracer) then 
       if(tracer_seed(1)==-1)then
         call rans(ncpu, tseed, allseed)
         tracer_seed = allseed(myid, 1:IRandNumSize)
       end if
-
       if (trim(tracer_feed_fmt) == 'binary') then
         call load_tracers_bin(1)
       else if (trim(tracer_feed_fmt) == 'binary2') then
@@ -469,10 +469,11 @@
         call load_tracers
       else
         write(*, '(a,a,a)')'Data input format not understood: "', (tracer_feed_fmt), '"'
-        stop
+        call clean_stop
       end if
       ! Reset first balance flags
       tracer_first_balance_levelmin = nlevelmax + 1
+    endif 
 #endif 
     !tracer 
   end if

@@ -1,3 +1,4 @@
+#ifdef SINKTEST
 module utils
   ! A module containing a few reusable functions
   use amr_parameters, only : icoarse_min, icoarse_max, jcoarse_min, jcoarse_max, kcoarse_min, kcoarse_max, &
@@ -366,3 +367,4 @@ contains
   end function debug_grid
 
 end module utils
+#endif

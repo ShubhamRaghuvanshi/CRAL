@@ -427,18 +427,16 @@ module amr_parameters
   logical ::is_oxygen=.false.
    
   !tracer   
-#ifdef MC_tracer   
   !tracer_params 
   logical::MC_tracer = .false. ! Tracer using Monte Carlo
   !tracer_params
-#endif 
   logical::tracer  =.false.   ! Tracer particles activated
   !tracer 
 
   !sinktest 
-#ifdef SINKTEST
+#ifdef SINKTEST 
   !run_params
-  logical::read_ic_sink=.true. !Read init_sink if available
+  logical::read_ic_sink=.false. !Read init_sink if available
   logical::sinkprops=.false.  ! Write sink properties at each coarse step
   !run_params
 
@@ -452,13 +450,13 @@ module amr_parameters
   logical ::sink_AGN=.false.  ! Activate AGN feedback on sink particles
   logical ::bondi=.true.      ! Activate Bondi accretion onto sink particle
   logical ::drag=.false.      ! Activate drag force
-  logical ::spin_bh=.true.
+  logical ::spin_bh=.false.
   logical ::force_exact_mseed=.false. ! Enforce Mass Criterion (MT)
-  logical ::bhspinmerge=.true.
-  logical ::vrel_merge=.true.
+  logical ::bhspinmerge=.false.
+  logical ::vrel_merge=.false.
   logical ::random_jet=.false.
   logical ::mad_jet=.false.
-  logical ::selfgrav=.true.
+  logical ::selfgrav=.false.
   real(dp)::Mseed  =1.0d5     ! Mass of the initial sink particle in solar mass
   real(dp)::n_sink = -1       ! Sink particle density threshold in H/cc
   real(dp)::eAGN_K =1d0       ! AGN energy efficiency in Radio mode
@@ -486,8 +484,8 @@ module amr_parameters
   logical ::maximum_accretion=.false.  !Accrete all gas within the BH's accretion region. 
   logical ::finestep_AGN=.false.  !Activate AGN feedback on the fine timestep. needs sink_AGN=.true.
   logical::point_mass_sink=.false.          ! deposit the mass on central sink for gravity 
-  logical::output_finestep_sink=.true.     !write finestep sink information
-  logical ::accrete_momentum=.true.           ! Whether the BH accretes momentum or not
+  logical::output_finestep_sink=.false.     !write finestep sink information
+  logical ::accrete_momentum=.false.           ! Whether the BH accretes momentum or not
   integer::ir_cloud=4                        ! Radius of cloud region in unit of grid spacing (i.e. the ACCRETION RADIUS)
   !sink_params
 

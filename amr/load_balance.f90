@@ -430,15 +430,16 @@ subroutine cmp_new_cpu_map
                     flag1(ncell)=8*10 ! Magic number
                     !tracer 
 #ifdef MC_tracer
-                    if(pic)then
-                      ! Add more load for tracer particles
-                      if (tracer .and. ilevel >= tracer_first_balance_levelmin) then
-                        flag1(ncell) = flag1(ncell) + numbp(ind_grid(i)) + &
+                      if(pic)then
+                        ! Add more load for tracer particles
+                        !if (tracer .and. ilevel >= tracer_first_balance_levelmin) then
+                        if (MC_tracer .and. ilevel >= tracer_first_balance_levelmin) then
+                          flag1(ncell) = flag1(ncell) + numbp(ind_grid(i)) + &
                                tracer_first_balance_part_per_cell
-                      else
-                        flag1(ncell)=flag1(ncell)+numbp(ind_grid(i))
+                        else
+                          flag1(ncell)=flag1(ncell)+numbp(ind_grid(i))
+                        endif
                       endif
-                    end if
 #else  
                     !tracer 
                     if(pic)then

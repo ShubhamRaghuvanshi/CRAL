@@ -31,7 +31,7 @@ subroutine read_params
        & ,bisec_tol,static,overload,cost_weighting,aton,nrestart_quad,restart_remap &
        !sinktest
 #ifdef SINKTEST
-       & ,read_ic_sink, sinkprops  
+       & ,read_ic_sink,sinkprops &
 #endif 
        !sinktest
        & ,static_dm,static_gas,static_stars,convert_birth_times,use_proper_time,remap_pscalar 
@@ -50,7 +50,7 @@ subroutine read_params
        & ,perspective_camera,smooth_frame,shader_frame,tstart_theta_camera,tstart_phi_camera &
        !sinktest
 #ifdef SINKTEST
-       &, follow_sink  
+       &, follow_sink & 
 #endif   
        !sinktest
        & ,tend_theta_camera,tend_phi_camera,method_frame,varmin_frame,varmax_frame
@@ -106,6 +106,14 @@ subroutine read_params
      call clean_stop
   endif
 #endif
+
+#ifdef SINKTEST
+if(myid==1)then
+  write(*,*) "****************************************"
+  write(*,*) "Test for SINKSANITY"
+  write(*,*) "****************************************"
+endif
+#endif 
 
   !Write I/O group size information
   if(IOGROUPSIZE>0.or.IOGROUPSIZECONE>0.or.IOGROUPSIZEREP>0)write(*,*)' '
@@ -175,10 +183,12 @@ subroutine read_params
   rewind(1)
   !tracer
 #ifdef MC_tracer
-  read(1,NML=tracer_params,END=84)
+  if(MC_tracer) then 
+    read(1,NML=tracer_params,END=84)
 84 continue
-  if (tracer_first_balance_levelmin <= 0) tracer_first_balance_levelmin = levelmax + 1
-  rewind(1)
+    if (tracer_first_balance_levelmin <= 0) tracer_first_balance_levelmin = levelmax + 1
+    rewind(1)
+  endif 
 #endif   
   !tracer
   read(1,NML=lightcone_params,END=83)

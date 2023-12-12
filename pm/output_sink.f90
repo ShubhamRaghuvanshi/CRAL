@@ -1,3 +1,4 @@
+#ifdef SINKTEST
 subroutine backup_sink(filename, filename_desc)
   use amr_commons
   use pm_commons
@@ -198,8 +199,8 @@ subroutine output_sink(filename)
   scale_m=scale_d*scale_l**3d0
   nx_loc=(icoarse_max-icoarse_min+1)
   scale=boxlen/dble(nx_loc)
-  dx_min=scale*0.5D0**(nlevelmax-nlevelsheld)/aexp
-
+  !dx_min=scale*0.5D0**(nlevelmax-nlevelsheld)/aexp
+  dx_min=scale*0.5D0**(nlevelmax)/aexp
   if(verbose)write(*,*)'Entering output_sink'
 
   ilun=2*ncpu+myid+10
@@ -350,3 +351,54 @@ end subroutine write_sink_fine
 !################################################################
 !################################################################
 !################################################################
+
+subroutine create_sink_dir
+  character(LEN=80)::filedir,filecmd
+  logical :: directory_exists
+  integer :: ierr
+
+  filedir='sinkdata/'
+  INQUIRE(file=TRIM(filedir), exist=directory_exists)
+  if(.not. directory_exists) then 
+    filecmd='mkdir -p '//TRIM(filedir)
+    ierr=1
+    call EXECUTE_COMMAND_LINE(filecmd,exitstat=ierr)
+    if(ierr.ne.0 .and. ierr.ne.127)then
+      write(*,*) 'Error - Could not create ',TRIM(filedir),' error code=',ierr
+      call clean_stop
+    endif   
+  endif
+end subroutine create_sink_dir  
+
+subroutine write_sink_props
+  use amr_commons
+  use pm_commons
+  implicit none
+  character(LEN=80)::filename,filedir,fileloc
+  character(LEN=5) :: sinknum_char
+  integer::isink,sinkid
+  logical :: directory_exists
+
+  !if(verbose)then
+    if(myid==1) write(*,*)'Entering write_sink_props', nsink
+  !endif
+
+  if(nsink > 0 ) then 
+    do isink=1,nsink
+      sinkid = idsink(isink)
+      call title(sinkid,sinknum_char)
+      filedir='sinkdata/'
+      filename=TRIM(filedir)//'sink_'//TRIM(sinknum_char)//'.csv' 
+      fileloc=TRIM(filename)
+
+      OPEN(unit=346, file=TRIM(fileloc), form='formatted', status="unknown", position="append", action="write") 
+      write(346,'(I10,10(A1,ES20.10))')idsink(isink),',',msink(isink),&
+          ',',xsink(isink,1),',',xsink(isink,2),',',xsink(isink,3),&
+          ',',vsink(isink,1),',',vsink(isink,2),',',vsink(isink,3),&
+          ',',t-tsink(isink),',',dMBHoverdt(isink), ',' ,aexp
+    enddo   
+    close(346)
+  endif 
+end subroutine write_sink_props
+
+#endif

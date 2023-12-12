@@ -941,9 +941,9 @@ subroutine Sedov_blast(xSN,vSN,mSN,sSN,ZSN,indSN,vol_gas,dq,ekBlast,nSN)
   use constants, only: M_sun, pc2cm
   use mpi_mod
   !tracer 
-#ifdef MC_tracer
-  use utils, only : pi
-#endif 
+!#ifdef MC_tracer
+!  use utils, only : pi
+!#endif 
   !tracer 
   implicit none
   !------------------------------------------------------------------------
@@ -959,6 +959,7 @@ subroutine Sedov_blast(xSN,vSN,mSN,sSN,ZSN,indSN,vol_gas,dq,ekBlast,nSN)
   real(dp),dimension(1:twotondim,1:3)::xc
   real(dp),dimension(1:nSN)::mSN,sSN,ZSN,p_gas,d_gas,d_metal,vol_gas,uSedov,ekBlast
   real(dp),dimension(1:nSN,1:3)::xSN,vSN,dq
+  real(dp):: pi 
   integer ,dimension(1:nSN)::indSN
   logical ,dimension(1:nvector),save::ok
 
@@ -969,6 +970,7 @@ subroutine Sedov_blast(xSN,vSN,mSN,sSN,ZSN,indSN,vol_gas,dq,ekBlast,nSN)
   real(dp) :: rand1, rand2, rand3, rand_r, rand_theta, rand_phi
   real(dp), dimension(1:ndim) :: new_xp
   ! End MC Tracer =============================================
+  pi = atan(1._dp) * 4._dp
 #endif 
   !tracer 
 

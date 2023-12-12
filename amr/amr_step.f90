@@ -142,9 +142,10 @@ recursive subroutine amr_step(ilevel,icount)
   !sinktest
   !#if NDIM==3
 #ifdef SINKTEST
-  !sinktest
-  call timer('sinks','start')
-  if(sink)call update_cloud(ilevel)
+  if(sink) then 
+    call timer('sinks','start')
+    call update_cloud(ilevel)
+  endif 
 #endif
   !sinktest
 
@@ -215,8 +216,8 @@ recursive subroutine amr_step(ilevel,icount)
 
     !sinktest
 #ifdef SINKTEST
-    call timer('sinks','start')
     if(sink) then
+      call timer('sinks','start')
       if (sink_AGN .and. (.not. finestep_AGN)) then  
         call AGN_feedback
       endif   
@@ -307,8 +308,8 @@ recursive subroutine amr_step(ilevel,icount)
       !sinktest
 #ifdef SINKTEST
       ! Density threshold and/or Bondi accretion onto sink particle
-      call timer('sinks','start')
       if(sink)then
+        call timer('sinks','start')
         if(bondi .or. maximum_accretion) then
           if (drag_part) call get_drag_part(ilevel)  ! HP
           call grow_bondi(ilevel)
@@ -404,8 +405,11 @@ recursive subroutine amr_step(ilevel,icount)
 !#if NDIM==3
 #ifdef SINKTEST
       !********************
-      call calculate_sink_levels
-      if(sink)call update_sink(ilevel)
+      if (sink) then   
+        call calculate_sink_levels
+        call update_sink(ilevel)
+      !if(sink)call update_sink(ilevel)
+      endif 
 !#endif
 #endif
       !sinktest
@@ -417,9 +421,11 @@ recursive subroutine amr_step(ilevel,icount)
 #ifdef SINKTEST  
     !#if NDIM==3
     !********************
-    call calculate_sink_levels
-    if(sink)call update_sink(ilevel)
+    if (sink) then 
+      call calculate_sink_levels
+      call update_sink(ilevel)
     !#endif
+    endif  
 #endif     
     !sinktest
   end if
@@ -595,7 +601,7 @@ recursive subroutine amr_step(ilevel,icount)
   !sinktest
   !tracer 
 #ifdef SINKTEST
-!#ifdef MC_tracer
+#ifdef MC_tracer
   ! Move tracer particles in the jet.
   if(sink) then 
     if (sink_AGN .and. MC_tracer) then
@@ -603,7 +609,7 @@ recursive subroutine amr_step(ilevel,icount)
       call MC_tracer_to_jet(ilevel)
     end if
   endif 
-!#endif 
+#endif 
 #endif 
   !tracer 
   !sinktest
@@ -620,8 +626,10 @@ recursive subroutine amr_step(ilevel,icount)
   !sinktest
 #ifdef SINKTEST
   ! Compute Bondi-Hoyle accretion parameters
-  call timer('sinks','start')
-  if(sink.and.bondi)call bondi_hoyle(ilevel)
+  if (sink) then 
+    call timer('sinks','start')
+    if(bondi)call bondi_hoyle(ilevel)
+  endif
 #endif 
   !sinktest
 

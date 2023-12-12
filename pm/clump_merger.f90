@@ -1,4 +1,136 @@
 #if NDIM==3
+
+! This routine is necessary for clump_merger
+!################################################################
+!################################################################
+!################################################################
+!################################################################
+subroutine true_max(x,y,z,ilevel)
+  use amr_commons
+  use pm_commons
+  use hydro_commons
+  use clfind_commons, only:ivar_clump
+  use poisson_commons, only:rho
+  implicit none
+  real(dp)::x,y,z
+  integer::ilevel
+
+  !----------------------------------------------------------------------------
+  ! Description: This subroutine takes the cell of maximum density and computes
+  ! the true maximum by expanding the density around the cell center to second order.
+  !----------------------------------------------------------------------------
+
+  integer::k,j,i,nx_loc,counter
+  integer,dimension(1:nvector)::cell_index,cell_lev
+  real(dp)::det,dx,dx_loc,scale,disp_max
+  real(dp),dimension(-1:1,-1:1,-1:1)::cube3
+  real(dp),dimension(1:nvector,1:ndim)::xtest
+  real(dp),dimension(1:ndim)::gradient,displacement
+  real(dp),dimension(1:ndim,1:ndim)::hess,minor
+
+#if NDIM==3
+
+  dx=0.5D0**ilevel
+  nx_loc=(icoarse_max-icoarse_min+1)
+  scale=boxlen/dble(nx_loc)
+  dx_loc=dx*scale
+
+  counter=0
+  do i=-1,1
+     do j=-1,1
+        do k=-1,1
+           counter=counter+1
+           xtest(counter,1)=x+i*dx_loc
+           xtest(counter,2)=y+j*dx_loc
+           xtest(counter,3)=z+k*dx_loc
+        end do
+     end do
+  end do
+
+  call get_cell_index(cell_index,cell_lev,xtest,ilevel,counter)
+
+  counter=0
+  if(ivar_clump==0)then
+     do i=-1,1
+        do j=-1,1
+           do k=-1,1
+              counter=counter+1
+              cube3(i,j,k)=rho(cell_index(counter))
+           end do
+        end do
+     end do
+  else if(hydro)then
+     do i=-1,1
+        do j=-1,1
+           do k=-1,1
+              counter=counter+1
+              cube3(i,j,k)=uold(cell_index(counter),1)
+           end do
+        end do
+     end do
+  else
+     return
+  end if
+
+! compute gradient
+  gradient(1)=0.5*(cube3(1,0,0)-cube3(-1,0,0))/dx_loc
+  gradient(2)=0.5*(cube3(0,1,0)-cube3(0,-1,0))/dx_loc
+  gradient(3)=0.5*(cube3(0,0,1)-cube3(0,0,-1))/dx_loc
+
+  if (maxval(abs(gradient(1:3)))==0.)return
+
+  ! compute hessian
+  hess(1,1)=(cube3(1,0,0)+cube3(-1,0,0)-2*cube3(0,0,0))/dx_loc**2.
+  hess(2,2)=(cube3(0,1,0)+cube3(0,-1,0)-2*cube3(0,0,0))/dx_loc**2.
+  hess(3,3)=(cube3(0,0,1)+cube3(0,0,-1)-2*cube3(0,0,0))/dx_loc**2.
+
+  hess(1,2)=0.25*(cube3(1,1,0)+cube3(-1,-1,0)-cube3(1,-1,0)-cube3(-1,1,0))/dx_loc**2.
+  hess(2,1)=hess(1,2)
+  hess(1,3)=0.25*(cube3(1,0,1)+cube3(-1,0,-1)-cube3(1,0,-1)-cube3(-1,0,1))/dx_loc**2.
+  hess(3,1)=hess(1,3)
+  hess(2,3)=0.25*(cube3(0,1,1)+cube3(0,-1,-1)-cube3(0,1,-1)-cube3(0,-1,1))/dx_loc**2.
+  hess(3,2)=hess(2,3)
+
+  !determinant
+  det=hess(1,1)*hess(2,2)*hess(3,3)+hess(1,2)*hess(2,3)*hess(3,1)+hess(1,3)*hess(2,1)*hess(3,2) &
+       -hess(1,1)*hess(2,3)*hess(3,2)-hess(1,2)*hess(2,1)*hess(3,3)-hess(1,3)*hess(2,2)*hess(3,1)
+
+  !matrix of minors
+  minor(1,1)=hess(2,2)*hess(3,3)-hess(2,3)*hess(3,2)
+  minor(2,2)=hess(1,1)*hess(3,3)-hess(1,3)*hess(3,1)
+  minor(3,3)=hess(1,1)*hess(2,2)-hess(1,2)*hess(2,1)
+
+  minor(1,2)=-1.*(hess(2,1)*hess(3,3)-hess(2,3)*hess(3,1))
+  minor(2,1)=minor(1,2)
+  minor(1,3)=hess(2,1)*hess(3,2)-hess(2,2)*hess(3,1)
+  minor(3,1)=minor(1,3)
+  minor(2,3)=-1.*(hess(1,1)*hess(3,2)-hess(1,2)*hess(3,1))
+  minor(3,2)=minor(2,3)
+
+
+  !displacement of the true max from the cell center
+  displacement=0.
+  do i=1,3
+     do j=1,3
+        displacement(i)=displacement(i)-minor(i,j)/(det+1.d10*tiny(0.d0))*gradient(j)
+     end do
+  end do
+
+  !clipping the displacement in order to keep max in the cell
+  disp_max=maxval(abs(displacement(1:3)))
+  if (disp_max > dx_loc*0.499999)then
+     displacement(1)=displacement(1)/disp_max*dx_loc*0.499999
+     displacement(2)=displacement(2)/disp_max*dx_loc*0.499999
+     displacement(3)=displacement(3)/disp_max*dx_loc*0.499999
+  end if
+
+  x=x+displacement(1)
+  y=y+displacement(2)
+  z=z+displacement(3)
+
+#endif
+end subroutine true_max
+
 subroutine compute_clump_properties(xx)
   use amr_commons
   use hydro_commons, ONLY:uold
@@ -135,7 +267,7 @@ subroutine compute_clump_properties(xx)
      dx=0.5D0**plevel
      xcell(1:ndim)=(xg(grid,1:ndim)+xc(ind,1:ndim)*dx-skip_loc(1:ndim))*scale
      !sinktest 
-     !call true_max(xcell(1),xcell(2),xcell(3),plevel)
+     call true_max(xcell(1),xcell(2),xcell(3),plevel)
      !sinktest 
      peak_pos(ipeak,1:3)=xcell(1:3)
   end do

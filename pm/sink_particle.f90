@@ -21,30 +21,31 @@ subroutine create_sink
   ! local constants
   integer::ilevel,ivar
 
-  if(verbose)write(*,*)' Entering create_sink'
+  !if(verbose)
+  if(myid == 1)write(*,*)' Entering create_sink', nsink
   ! Move particles to finer levels
   do ilevel=levelmin,nlevelmax
-     call kill_tree_fine(ilevel)
-     call virtual_tree_fine(ilevel)
+    call kill_tree_fine(ilevel)
+    call virtual_tree_fine(ilevel)
   end do
 
   ! Get the star density value in each cell
   do ilevel=levelmin,nlevelmax
-     call get_rho_star(ilevel)
+    call get_rho_star(ilevel)
   enddo
 
   if(nsink<1)then
-     ! Create new sink particles
-     ! and attach all the particles to the grid at level 1
-     call make_sink(nlevelmax)
-     do ilevel=nlevelmax-1,1,-1
-        if(ilevel>=levelmin)call make_sink(ilevel)
-        call merge_tree_fine(ilevel)
-     end do
+    ! Create new sink particles
+    ! and attach all the particles to the grid at level 1
+    call make_sink(nlevelmax)
+    do ilevel=nlevelmax-1,1,-1
+      if(ilevel>=levelmin)call make_sink(ilevel)
+      call merge_tree_fine(ilevel)
+    end do
   else
-     do ilevel=nlevelmax-1,1,-1
-        call merge_tree_fine(ilevel)
-     end do
+    do ilevel=nlevelmax-1,1,-1
+      call merge_tree_fine(ilevel)
+    end do
   endif
 
   ! Remove particle clouds around old sinks
@@ -60,32 +61,36 @@ subroutine create_sink
 
   ! Scatter particle back onto to the grid
   do ilevel=1,nlevelmax
-     call make_tree_fine(ilevel)
-     call kill_tree_fine(ilevel)
-     call virtual_tree_fine(ilevel)
+    call make_tree_fine(ilevel)
+    call kill_tree_fine(ilevel)
+    call virtual_tree_fine(ilevel)
   end do
 
   ! Update hydro quantities for split cells
   if(hydro)then
-     do ilevel=nlevelmax,levelmin,-1
-        call upload_fine(ilevel)
+    do ilevel=nlevelmax,levelmin,-1
+      call upload_fine(ilevel)
 #ifdef SOLVERmhd
-        do ivar=1,nvar+3
+      do ivar=1,nvar+3
 #else
-        do ivar=1,nvar
+      do ivar=1,nvar
 #endif
-           call make_virtual_fine_dp(uold(1,ivar),ilevel)
-        end do
-        ! Update boundaries
-        if(simple_boundary)call make_boundary_hydro(ilevel)
-     end do
+        call make_virtual_fine_dp(uold(1,ivar),ilevel)
+#ifdef SOLVERmhd        
+      end do
+#else 
+      end do
+#endif      
+      ! Update boundaries
+      if(simple_boundary)call make_boundary_hydro(ilevel)
+    end do
   end if
 
   jsink=0d0
   ! Compute Bondi parameters and gather particle
   do ilevel=nlevelmax,levelmin,-1
-     if(bondi)call bondi_hoyle(ilevel)
-     call merge_tree_fine(ilevel)
+    if(bondi)call bondi_hoyle(ilevel)
+    call merge_tree_fine(ilevel)
   end do
 
 end subroutine create_sink
@@ -148,6 +153,7 @@ subroutine make_sink(ilevel)
   if(ndim.ne.3)return
 
   if(verbose)write(*,*)' Entering make_sink for level ',ilevel
+  if(myid == 1)write(*,*)' Entering make_sink, nsink:', nsink
 
   ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
@@ -164,7 +170,11 @@ subroutine make_sink(ilevel)
   ! Density threshold for sink particle creation
   dd_sink=n_sink/scale_nH
   d_star=0d0
-  if (star)d_star=n_star/scale_nH
+  if (star)then
+    d_star=n_star/scale_nH
+    write(*,*) "star is disabled for now"
+    call clean_stop
+  endif  
 
   ! Mesh spacing in that level
   dx=0.5D0**ilevel
@@ -209,6 +219,7 @@ subroutine make_sink(ilevel)
 
 #if NDIM==3
 
+  if(myid==1) write(*,*) "Convert hydro variables to primitive variables", nsink
   !------------------------------------------------
   ! Convert hydro variables to primitive variables
   !------------------------------------------------
@@ -263,6 +274,7 @@ subroutine make_sink(ilevel)
   !------------------------------
   ! call quenching(ilevel)
 
+  if(myid==1) write(*,*) "Compute number of new sinks", nsink, "rho_crit :", n_sink*1.6735575e-24
   !----------------------------
   ! Compute number of new sinks
   !----------------------------
@@ -298,10 +310,14 @@ subroutine make_sink(ilevel)
            d_thres=dd_sink
 
            !Skip at very high redshift
-           if(aexp<1d-2)ok(i)=.false.
+           !if(aexp<1d-2)ok(i)=.false.
+           if(aexp<0.051)ok(i)=.false.
 
            ! Check if the stellar density is higher than a star/sink formation threshold
-           if(star.and.rho_star(ind_cell(i))<max(d_star, dd_sink))ok(i)=.false.
+           if(star.and.rho_star(ind_cell(i))<max(d_star, dd_sink)) then 
+            ok(i)=.false.
+            write(*,*) myid, "Well star should still be off"
+           endif 
 !!$        ! Check if the star ratio is higher than a certain fraction
 !!$        if(star.and.star_ratio<star_ratio_floor)ok(i)=.false.
            ! Check if the density is higher than star/sink formation threshold
@@ -313,12 +329,14 @@ subroutine make_sink(ilevel)
 
            ! ENFORCE MASS CRITERION (MT)
            ! Check if the mass criterion will be met
+           !if(myid ==1) write(*,*) "Check if the mass criterion will be met"
            if (force_exact_mseed) then
               if ((d-d_thres/4.0)*dx_loc**3 < Mseed*2d33/scale_m) ok(i)=.false.
            endif
            ! /ENFORCE MASS CRITERION
 
-           if(ok(i))then
+           if(ok(i))then 
+             !write(*,*) "myid: ", myid, "creating sink, nsink :",nsink+1, "  z = ",1.0/aexp - 1.0 
               x=(xg(ind_grid(i),1)+xc(ind,1)-skip_loc(1))*scale
               y=(xg(ind_grid(i),2)+xc(ind,2)-skip_loc(2))*scale
               z=(xg(ind_grid(i),3)+xc(ind,3)-skip_loc(3))*scale
@@ -353,6 +371,7 @@ subroutine make_sink(ilevel)
 
         end do
         ! Calculate number of new sinks in each cell plus cloud particles
+        !if(myid==1) write(*,*) "Calculate number of new sinks in each cell plus cloud particles"
         do i=1,ngrid
            flag2(ind_cell(i))=0
            if(ok(i))then
@@ -372,6 +391,9 @@ subroutine make_sink(ilevel)
 #else
   ntot_tmp=ntot
 #endif
+  !write(*,*) "LOCAL Check multiple sink creation", myid, ntot
+  if(myid==1) write(*,*) "Check multiple sink creation", nsink, ntot_tmp
+
   allocate(point2flag2(1:ntot))
   allocate(x_tmp(1:ntot_tmp,1:3),dens_tmp(1:ntot_tmp),flag_tmp(1:ntot_tmp))
   x_tmp=0d0;dens_tmp=0d0;flag_tmp=0
@@ -384,6 +406,8 @@ subroutine make_sink(ilevel)
      ntot_sink_cpu(icpu)=ntot_sink_cpu(icpu-1)+ntot_sink_all(icpu)
   end do
 #endif
+
+  
 
   if(myid.gt.1)then
      izero_myid=ntot_sink_cpu(myid-1)
@@ -429,6 +453,7 @@ subroutine make_sink(ilevel)
   flag_tmp=flag_tmp_all
   deallocate(x_tmp_all,dens_tmp_all,flag_tmp_all)
 #endif
+  if(myid==1) write(*,*) "Checking pairs of distances ", ntot_tmp, "    ", ntot_tmp*(ntot_tmp-1)/2
   do i=1,ntot_tmp
      if(flag_tmp(i).eq.1)then
         x=x_tmp(i,1);y=x_tmp(i,2);z=x_tmp(i,3)
@@ -489,6 +514,7 @@ subroutine make_sink(ilevel)
   !---------------------------------
   ! Check for free particle memory
   !---------------------------------
+  if(myid==1) write(*,*) "Check for free particle memory", nsink
   ok_free=(numbp_free-ntot*ncloud_sink)>=0
 #ifndef WITHOUTMPI
   call MPI_ALLREDUCE(numbp_free,numbp_free_tot,1,MPI_INTEGER,MPI_MIN,MPI_COMM_WORLD,info)
@@ -541,6 +567,7 @@ subroutine make_sink(ilevel)
      endif
   end if
 
+  if(myid==1) write(*,*) "Create new sink particles", nsink
   !------------------------------
   ! Create new sink particles
   !------------------------------
@@ -663,36 +690,40 @@ subroutine make_sink(ilevel)
            proba = msink_new(index_sink) / (d*dx_loc**3)
            uold(ind_cell_new(i),1)=d-msink_new(index_sink)/dx_loc**3
 
-           ! Loop over tracer particles in cell
-           if (MC_tracer) then
-              itracer = headp(ind_grid_new(i))
-              np = 0
-              do ip = 1, numbp(ind_grid_new(i))
-                 ! Only move MC (gas) tracer particles pointing to the current cell
-                 if (is_gas_tracer(typep(itracer)) .and. partp(itracer) == ind_cell_new(i) .and. &
-                      move_flag(itracer) == 0) then
-                    np = np + 1
-                    ind_tracer(np)   = itracer
-                    proba_part(np)   = proba
-                    ind_sink(np)     = index_sink
-                    xsink_loc(np, :) = xsink(index_sink, :)
-                    if (np == nvector) then
-                       call tracer2sink(ind_tracer, proba_part, xsink_loc, ind_sink, np, dx_loc)
-                       np = 0
-                    end if
-                 end if
-                 itracer = nextp(itracer)
-              end do
-              if (np > 0) call tracer2sink(ind_tracer, proba_part, xsink_loc, ind_sink, np, dx_loc)
-           end if
+          ! Loop over tracer particles in cell
+          !tracer
+#ifdef MC_tracer 
+          if (MC_tracer) then
+            itracer = headp(ind_grid_new(i))
+            np = 0
+            do ip = 1, numbp(ind_grid_new(i))
+              ! Only move MC (gas) tracer particles pointing to the current cell
+              if (is_gas_tracer(typep(itracer)) .and. partp(itracer) == ind_cell_new(i) .and. &
+                move_flag(itracer) == 0) then
+                np = np + 1
+                ind_tracer(np)   = itracer
+                proba_part(np)   = proba
+                ind_sink(np)     = index_sink
+                xsink_loc(np, :) = xsink(index_sink, :)
+                if (np == nvector) then
+                  call tracer2sink(ind_tracer, proba_part, xsink_loc, ind_sink, np, dx_loc)
+                  np = 0
+                end if
+              end if
+              itracer = nextp(itracer)
+            end do
+            if (np > 0) call tracer2sink(ind_tracer, proba_part, xsink_loc, ind_sink, np, dx_loc)
+          end if
+#endif 
+          !tracer
         end do
         ! End loop over new sink particle cells
-
      end do
      ! End loop over cells
   end do
   ! End loop over grids
 
+  if(myid==1) write(*,*) "Convert hydro variables back to conservative variables", nsink
   !---------------------------------------------------------
   ! Convert hydro variables back to conservative variables
   !---------------------------------------------------------
@@ -785,6 +816,7 @@ subroutine make_sink(ilevel)
   end if
   !/Particles dynamical friction (HP)
 #endif
+ if(myid==1) write(*,*) "Particles dynamical friction (HP)", nsink
   do isink=1,nsink
      if(oksink_all(isink)==1)then
         tsink(isink) =tsink_all(isink)
@@ -874,13 +906,18 @@ subroutine merge_sink(ilevel)
   if(ndim>1)skip_loc(2)=dble(jcoarse_min)
   if(ndim>2)skip_loc(3)=dble(kcoarse_min)
   scale=boxlen/dble(nx_loc)
-  dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)/aexp
+  !dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)/aexp
+  dx_min=scale*0.5d0**(nlevelmax)/aexp
   dx_min2=dx_min*dx_min
 
   allocate(psink(1:nsink),gsink(1:nsink))
+  !tracer
+#ifdef MC_tracer  
   if (MC_tracer) then
      allocate(psink_inv(1:nsink))
   end if
+#endif   
+  !tracer
 
   allocate(rank_old(1:nsink),idsink_old(1:nsink),tsink_old(1:nsink))
 
@@ -972,11 +1009,15 @@ subroutine merge_sink(ilevel)
 
   ! Mapping between the old position and the new ones: psink_inv(iold) = inew
   ! Note: this is the opposite of psink(inew) = iold
-  if (MC_tracer) then
+  !tracer
+#ifdef MC_tracer
+if (MC_tracer) then
      do isink = 1, nsink
         psink_inv(psink(isink)) = isink
      end do
   end if
+#endif 
+  !tracer
 
 
   !----------------------------------------------------
@@ -1363,66 +1404,67 @@ subroutine merge_sink(ilevel)
   !-----------------------------------------------------
   ! Take care of the tracer particles
   !-----------------------------------------------------
+  !tracer
+#ifdef MC_tracer  
   if (MC_tracer) then
-     ! Loop over cpus
-     do icpu=1,ncpu
-        igrid=headl(icpu,ilevel)
-        ig=0
-        ip=0
-        ! Loop over grids
-        do jgrid=1,numbl(icpu,ilevel)
-           npart1=numbp(igrid)  ! Number of particles in the grid
-           npart2=0
-
-           ! Count sink particles
-           if(npart1>0)then
-              ipart=headp(igrid)
-              ! Loop over particles
-              do jpart=1,npart1
-                 ! Save next particle   <--- Very important !!!
-                 next_part=nextp(ipart)
-                 if (is_cloud_tracer(typep(ipart))) then
-                    npart2=npart2+1
-                 endif
-                 ipart=next_part  ! Go to next particle
-              end do
-           end if
-
-           ! Gather sink particles
-           if (npart2 > 0) then
-              ipart = headp(igrid)
-              ! Loop over particles
-              do jpart = 1, npart1
-                 ! Save next particle   <--- Very important !!!
-                 next_part = nextp(ipart)
-                 ! Select only tracer particles
-                 if (is_cloud_tracer(typep(ipart))) then
-                    ! Get old sink index
-                    isink_old = partp(ipart)
-                    ! Compute new sink index
-                    isink_new = gsink(psink_inv(isink_old))
-
-                    partp(ipart) = isink_new
-
-                 end if
-
-                 ipart = next_part  ! Go to next particle
-              end do
-              ! End loop over particles
-           end if
-           igrid = next(igrid)   ! Go to next grid
-        end do
-
-     end do
-     ! End loop over cpus
+    ! Loop over cpus
+    do icpu=1,ncpu
+      igrid=headl(icpu,ilevel)
+      ig=0
+      ip=0
+      ! Loop over grids
+      do jgrid=1,numbl(icpu,ilevel)
+        npart1=numbp(igrid)  ! Number of particles in the grid
+        npart2=0
+        ! Count sink particles
+        if(npart1>0)then
+          ipart=headp(igrid)
+          ! Loop over particles
+          do jpart=1,npart1
+            ! Save next particle   <--- Very important !!!
+            next_part=nextp(ipart)
+            if (is_cloud_tracer(typep(ipart))) then
+              npart2=npart2+1
+            endif
+            ipart=next_part  ! Go to next particle
+          end do
+        end if
+        ! Gather sink particles
+        if (npart2 > 0) then
+          ipart = headp(igrid)
+          ! Loop over particles
+          do jpart = 1, npart1
+            ! Save next particle   <--- Very important !!!
+            next_part = nextp(ipart)
+            ! Select only tracer particles
+            if (is_cloud_tracer(typep(ipart))) then
+              ! Get old sink index
+              isink_old = partp(ipart)
+              ! Compute new sink index
+              isink_new = gsink(psink_inv(isink_old))
+              partp(ipart) = isink_new
+            end if
+            ipart = next_part  ! Go to next particle
+          end do
+          ! End loop over particles
+        end if
+        igrid = next(igrid)   ! Go to next grid
+      end do
+    end do
+    ! End loop over cpus
   end if
+#endif   
+  !tracer
 
   deallocate(psink,gsink)
 
+  !tracer
+#ifdef MC_tracer    
   if (MC_tracer) then
      deallocate(psink_inv)
   end if
-
+#endif
+  !tracer  
 
 111 format('   Entering merge_sink for level ',I2)
 
@@ -1542,11 +1584,11 @@ subroutine create_cloud_from_sink
   xtest=0
 
   do isink=1,nsink
-     if(bhzoom_ncells>0)then
-        dx_cloud=scale*0.5d0**(nlevelmax_current)
-     else
+     !if(bhzoom_ncells>0)then
+     !   dx_cloud=scale*0.5d0**(nlevelmax_current)
+     !else
         dx_cloud=scale*0.5d0**(levelsink(isink))
-     endif
+     !endif
      rmax=dble(ir_cloud)*dx_cloud
      do kk=-2*ir_cloud,2*ir_cloud
         xrel(3)=dble(kk)*dx_cloud/2.0
@@ -1762,8 +1804,8 @@ subroutine bondi_hoyle(ilevel)
   dx_loc=0.5D0**ilevel
   nx_loc=(icoarse_max-icoarse_min+1)
   scale=boxlen/dble(nx_loc)
-  dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)/aexp
-
+  !dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)/aexp
+  dx_min=scale*0.5d0**(nlevelmax)/aexp
   pi=twopi/2d0
   factG=1
   if(cosmo)factG=3d0/8d0/pi*omega_m*aexp
@@ -2864,8 +2906,8 @@ subroutine accrete_bondi(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
   scale=boxlen/dble(nx_loc)
   dx_loc=dx*scale
   vol_loc=dx_loc**ndim
-  dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)/aexp
-
+  !dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)/aexp
+  dx_min=scale*0.5d0**(nlevelmax)/aexp
  ! Lower left corner of 3x3x3 grid-cube
   do idim=1,ndim
      do i=1,ng
@@ -3087,33 +3129,35 @@ subroutine accrete_bondi(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
         acc_mom(isink,3)=acc_mom(isink,3)+dmsink*w
 #endif
 
+        !tracer
+#ifdef MC_tracer  
         if (MC_tracer) then
-           ! MC Tracer
-           ! The gas is coming from the central cell (and the tracers)
-           proba = acc_mass / vol_loc / d
-           itracer = headp(igrid(j))
-
-           do i = 1, numbp(igrid(j))
-              ! Select gas tracer particles within current cell that
-              ! havn't been moved.
-              if (is_gas_tracer(typep(itracer)) .and. move_flag(itracer) == 0 .and. &
-                   partp(itracer) == indp(j)) then
-                 ii = ii + 1
-                 ind_tracer(ii) = itracer
-                 proba_tracer(ii) = proba
-                 ! TODO: check whether to use xsink/xsink_new
-                 xsink_loc(ii, :) = xsink_new(isink, :)
-                 ind_sink(ii) = isink
-
-                 if (ii == nvector) then
-                    call tracer2sink(ind_tracer, proba_tracer, &
-                         xsink_loc, ind_sink, ii, dx_loc)
-                    ii = 0
-                 end if
+          ! MC Tracer
+          ! The gas is coming from the central cell (and the tracers)
+          proba = acc_mass / vol_loc / d
+          itracer = headp(igrid(j))
+          do i = 1, numbp(igrid(j))
+            ! Select gas tracer particles within current cell that
+            ! havn't been moved.
+            if (is_gas_tracer(typep(itracer)) .and. move_flag(itracer) == 0 .and. &
+              partp(itracer) == indp(j)) then
+              ii = ii + 1
+              ind_tracer(ii) = itracer
+              proba_tracer(ii) = proba
+              ! TODO: check whether to use xsink/xsink_new
+              xsink_loc(ii, :) = xsink_new(isink, :)
+              ind_sink(ii) = isink
+              if (ii == nvector) then
+                call tracer2sink(ind_tracer, proba_tracer, &
+                  xsink_loc, ind_sink, ii, dx_loc)
+                ii = 0
               end if
-              itracer = nextp(itracer)
-           end do
+            end if
+            itracer = nextp(itracer)
+          end do
         end if
+#endif         
+        !tracer
 
         d=d-acc_mass/vol_loc
 
@@ -3220,10 +3264,14 @@ subroutine accrete_bondi(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 
   end do
 
+  !tracer
+#ifdef MC_tracer  
   if (MC_tracer .and. ii > 0) then
      call tracer2sink(ind_tracer, proba_tracer, &
           xsink_loc, ind_sink, ii, dx_loc)
   end if
+#endif   
+  !tracer
 
 
 end subroutine accrete_bondi
@@ -3265,7 +3313,8 @@ subroutine grow_jeans(ilevel)
   msink_new=0d0; vsink_new=0d0
 
   ! Finest cell size
-  dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)
+  !dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)
+  dx_min=scale*0.5d0**(nlevelmax)
   vol_min=dx_min**ndim
   ! Typical ISM mass density from H/cc to code units
   nISM = n_star
@@ -3411,12 +3460,16 @@ subroutine accrete_jeans(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
   real(dp), dimension(1:nvector, 1:ndim), save :: xsink_loc
   integer :: ii, itracer
 
+  !tracer
+#ifdef MC_tracer  
   if (MC_tracer) then
      if (myid == 1) then
         print*, '__________ WARNING ! __________'
         print*, 'jeans accretion not tested with MC tracers'
      end if
   end if
+#endif   
+  !tracer
   ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
   scale_m=scale_d*scale_l**3d0
@@ -3613,29 +3666,32 @@ subroutine accrete_jeans(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 #endif
            !d=d_thres/4.0
            ! MC Tracer
-           if (MC_tracer) then
-              itracer = headp(igrid(j))
-              do i = 1, numbp(igrid(j))
-                 ! Select tracer particles within current cell that
-                 ! haven't been moved.
-                 if (is_gas_tracer(typep(itracer)) .and. move_flag(itracer) == 0 .and. &
-                      partp(itracer) == icell(j)) then
-                    ii = ii + 1
-                    ind_tracer(ii) = itracer
-                    proba_tracer(ii) = acc_mass / d
-                    ! TODO: check it's xsink and not xsink_new
-                    xsink_loc(ii, :) = xsink_new(isink, :)
-                    ind_sink(ii) = isink
-
-                    if (ii == nvector) then
-                       call tracer2sink(ind_tracer, proba_tracer, &
-                            xsink_loc, ind_sink, ii, dx_loc)
-                       ii = 0
-                    end if
-                 end if
-                 itracer = nextp(itracer)
-              end do
-           end if
+          !tracer
+#ifdef MC_tracer
+          if (MC_tracer) then
+            itracer = headp(igrid(j))
+            do i = 1, numbp(igrid(j))
+              ! Select tracer particles within current cell that
+              ! haven't been moved.
+              if (is_gas_tracer(typep(itracer)) .and. move_flag(itracer) == 0 .and. &
+                partp(itracer) == icell(j)) then
+                ii = ii + 1
+                ind_tracer(ii) = itracer
+                proba_tracer(ii) = acc_mass / d
+                ! TODO: check it's xsink and not xsink_new
+                xsink_loc(ii, :) = xsink_new(isink, :)
+                ind_sink(ii) = isink
+                if (ii == nvector) then
+                  call tracer2sink(ind_tracer, proba_tracer, &
+                    xsink_loc, ind_sink, ii, dx_loc)
+                  ii = 0
+                end if
+              end if
+              itracer = nextp(itracer)
+            end do
+          end if
+#endif           
+          !tracer
 
            ! Accrete mass (Jeans accretion)
            d=d-acc_mass
@@ -3667,11 +3723,14 @@ subroutine accrete_jeans(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 
   ! MC tracer
   ! Empty buffer
+  !tracer 
+#ifdef MC_tracer  
   if (MC_tracer .and. ii > 0) then
      call tracer2sink(ind_tracer, proba_tracer, &
           xsink_loc, ind_sink, ii, dx_loc)
   end if
-
+#endif  
+  !tracer
 #endif
 
 end subroutine accrete_jeans
@@ -4629,7 +4688,11 @@ subroutine AGN_feedback
   use hydro_commons
   use poisson_commons, ONLY: cic_levelmax
   use cooling_module, only: twopi
+  !tracer  
+#ifdef MC_tracer  
   use sink_particle_tracer, only : prepare_MC_tracer_to_jet
+#endif   
+  !tracer 
   ! AGNRT
 #ifdef RT
   use rt_parameters,only: rt_AGN, nGroups
@@ -4687,7 +4750,8 @@ subroutine AGN_feedback
      onepi = twopi /2.d0
      nx_loc=(icoarse_max-icoarse_min+1)
      scale=boxlen/dble(nx_loc)
-     dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)/aexp
+     !dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)/aexp
+     dx_min=scale*0.5d0**(nlevelmax)/aexp
      rmax = DF_ncells*dx_min
      r2_cloud = rmax**2
      vol_cloud = 4d0/3d0*onepi*(rmax)**3
@@ -4968,10 +5032,14 @@ subroutine AGN_feedback
        nAGN, iAGN_myid, ok_blast_agn, EsaveAGN, spinmagAGN, eps_AGN, X_radio)
 
   ! Store AGN quantities for later use for Monte Carlo tracers
+  !tracer 
+#ifdef MC_tracer           
   if (MC_tracer) then
      call prepare_MC_tracer_to_jet(xAGN, jAGN, mAGN, dAGNcell, &
           X_radio, ind_blast, nAGN)
   end if
+#endif   
+  !tracer 
 
   ! Reset total accreted mass if AGN input has been done
   do iAGN=1,nAGN
@@ -5113,7 +5181,8 @@ subroutine average_AGN(xAGN,dMBH_AGN,dMEd_AGN,mAGN,dAGNcell,passiveAGN,jAGN,vol_
   skip_loc(2)=dble(jcoarse_min)
   skip_loc(3)=dble(kcoarse_min)
   scale=boxlen/dble(nx_loc)
-  dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)
+  !dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)
+  dx_min=scale*0.5d0**(nlevelmax)
   x_half=scale*xbound(1)/2.0; y_half=scale*xbound(2)/2.0; z_half=scale*xbound(3)/2.0
   x_box =scale*xbound(1); y_box =scale*xbound(2); z_box =scale*xbound(3)
 
@@ -5456,7 +5525,8 @@ subroutine AGN_blast(xAGN,vAGN,dMsmbh_AGN,dMBH_AGN,dMEd_AGN,mAGN,dAGNcell,passiv
   skip_loc(2)=dble(jcoarse_min)
   skip_loc(3)=dble(kcoarse_min)
   scale=boxlen/dble(nx_loc)
-  dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)
+  !dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)
+  dx_min=scale*0.5d0**(nlevelmax)
   x_half=scale*xbound(1)/2.0; y_half=scale*xbound(2)/2.0; z_half=scale*xbound(3)/2.0
   x_box =scale*xbound(1); y_box =scale*xbound(2); z_box =scale*xbound(3)
 
@@ -5944,8 +6014,8 @@ subroutine getAGNonmyid(isink_myid,nsink_myid)
   skip_loc(2)=dble(jcoarse_min)
   skip_loc(3)=dble(kcoarse_min)
   scale=boxlen/dble(nx_loc)
-  dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)
-
+  !dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)
+  dx_min=scale*0.5d0**(nlevelmax)
   ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
 
@@ -6612,136 +6682,6 @@ subroutine f_sink_sink
 
 #endif
 end subroutine f_sink_sink
-! This routine is necessary for clump_merger
-!################################################################
-!################################################################
-!################################################################
-!################################################################
-subroutine true_max(x,y,z,ilevel)
-  use amr_commons
-  use pm_commons
-  use hydro_commons
-  use clfind_commons, only:ivar_clump
-  use poisson_commons, only:rho
-  implicit none
-  real(dp)::x,y,z
-  integer::ilevel
-
-  !----------------------------------------------------------------------------
-  ! Description: This subroutine takes the cell of maximum density and computes
-  ! the true maximum by expanding the density around the cell center to second order.
-  !----------------------------------------------------------------------------
-
-  integer::k,j,i,nx_loc,counter
-  integer,dimension(1:nvector)::cell_index,cell_lev
-  real(dp)::det,dx,dx_loc,scale,disp_max
-  real(dp),dimension(-1:1,-1:1,-1:1)::cube3
-  real(dp),dimension(1:nvector,1:ndim)::xtest
-  real(dp),dimension(1:ndim)::gradient,displacement
-  real(dp),dimension(1:ndim,1:ndim)::hess,minor
-
-#if NDIM==3
-
-  dx=0.5D0**ilevel
-  nx_loc=(icoarse_max-icoarse_min+1)
-  scale=boxlen/dble(nx_loc)
-  dx_loc=dx*scale
-
-  counter=0
-  do i=-1,1
-     do j=-1,1
-        do k=-1,1
-           counter=counter+1
-           xtest(counter,1)=x+i*dx_loc
-           xtest(counter,2)=y+j*dx_loc
-           xtest(counter,3)=z+k*dx_loc
-        end do
-     end do
-  end do
-
-  call get_cell_index(cell_index,cell_lev,xtest,ilevel,counter)
-
-  counter=0
-  if(ivar_clump==0)then
-     do i=-1,1
-        do j=-1,1
-           do k=-1,1
-              counter=counter+1
-              cube3(i,j,k)=rho(cell_index(counter))
-           end do
-        end do
-     end do
-  else if(hydro)then
-     do i=-1,1
-        do j=-1,1
-           do k=-1,1
-              counter=counter+1
-              cube3(i,j,k)=uold(cell_index(counter),1)
-           end do
-        end do
-     end do
-  else
-     return
-  end if
-
-! compute gradient
-  gradient(1)=0.5*(cube3(1,0,0)-cube3(-1,0,0))/dx_loc
-  gradient(2)=0.5*(cube3(0,1,0)-cube3(0,-1,0))/dx_loc
-  gradient(3)=0.5*(cube3(0,0,1)-cube3(0,0,-1))/dx_loc
-
-  if (maxval(abs(gradient(1:3)))==0.)return
-
-  ! compute hessian
-  hess(1,1)=(cube3(1,0,0)+cube3(-1,0,0)-2*cube3(0,0,0))/dx_loc**2.
-  hess(2,2)=(cube3(0,1,0)+cube3(0,-1,0)-2*cube3(0,0,0))/dx_loc**2.
-  hess(3,3)=(cube3(0,0,1)+cube3(0,0,-1)-2*cube3(0,0,0))/dx_loc**2.
-
-  hess(1,2)=0.25*(cube3(1,1,0)+cube3(-1,-1,0)-cube3(1,-1,0)-cube3(-1,1,0))/dx_loc**2.
-  hess(2,1)=hess(1,2)
-  hess(1,3)=0.25*(cube3(1,0,1)+cube3(-1,0,-1)-cube3(1,0,-1)-cube3(-1,0,1))/dx_loc**2.
-  hess(3,1)=hess(1,3)
-  hess(2,3)=0.25*(cube3(0,1,1)+cube3(0,-1,-1)-cube3(0,1,-1)-cube3(0,-1,1))/dx_loc**2.
-  hess(3,2)=hess(2,3)
-
-  !determinant
-  det=hess(1,1)*hess(2,2)*hess(3,3)+hess(1,2)*hess(2,3)*hess(3,1)+hess(1,3)*hess(2,1)*hess(3,2) &
-       -hess(1,1)*hess(2,3)*hess(3,2)-hess(1,2)*hess(2,1)*hess(3,3)-hess(1,3)*hess(2,2)*hess(3,1)
-
-  !matrix of minors
-  minor(1,1)=hess(2,2)*hess(3,3)-hess(2,3)*hess(3,2)
-  minor(2,2)=hess(1,1)*hess(3,3)-hess(1,3)*hess(3,1)
-  minor(3,3)=hess(1,1)*hess(2,2)-hess(1,2)*hess(2,1)
-
-  minor(1,2)=-1.*(hess(2,1)*hess(3,3)-hess(2,3)*hess(3,1))
-  minor(2,1)=minor(1,2)
-  minor(1,3)=hess(2,1)*hess(3,2)-hess(2,2)*hess(3,1)
-  minor(3,1)=minor(1,3)
-  minor(2,3)=-1.*(hess(1,1)*hess(3,2)-hess(1,2)*hess(3,1))
-  minor(3,2)=minor(2,3)
-
-
-  !displacement of the true max from the cell center
-  displacement=0.
-  do i=1,3
-     do j=1,3
-        displacement(i)=displacement(i)-minor(i,j)/(det+1.d10*tiny(0.d0))*gradient(j)
-     end do
-  end do
-
-  !clipping the displacement in order to keep max in the cell
-  disp_max=maxval(abs(displacement(1:3)))
-  if (disp_max > dx_loc*0.499999)then
-     displacement(1)=displacement(1)/disp_max*dx_loc*0.499999
-     displacement(2)=displacement(2)/disp_max*dx_loc*0.499999
-     displacement(3)=displacement(3)/disp_max*dx_loc*0.499999
-  end if
-
-  x=x+displacement(1)
-  y=y+displacement(2)
-  z=z+displacement(3)
-
-#endif
-end subroutine true_max
 !################################################################
 !################################################################
 !################################################################
@@ -6787,7 +6727,8 @@ subroutine get_drag_part(ilevel)
   nx_loc=(icoarse_max-icoarse_min+1)
   scale=boxlen/dble(nx_loc)
   dx = scale*0.5d0**ilevel/aexp
-  dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)/aexp
+  !dx_min=scale*0.5d0**(nlevelmax-nlevelsheld)/aexp
+  dx_min=scale*0.5d0**(nlevelmax)/aexp
   rmax = DF_ncells*dx_min
   r2_cloud = rmax**2
   vol_cloud = 4d0/3d0*pi*(rmax)**3
@@ -7225,7 +7166,8 @@ end if
 if (nsinkmax <= 0) then
    if (myid==1) write(*,*) 'Error in the namelist:'
    if (myid==1) write(*,*) 'With sinks, nsinkmax should be > 0'
-   nml_ok = .false.
+   !nml_ok = .false.
+   call clean_stop
 end if
 
 if (nlevelmax==levelmin)then
@@ -7274,7 +7216,7 @@ endif
 !Error checking for BH zoom 
 !----------------------------------
 
-*** incorporate these changes in refine params in read_hydro_params
+!*** incorporate these changes in refine params in read_hydro_params
 
 !Number of levels reserved for the BH
 !if(bhzoom_level>0.and.bhzoom_ncells>0)then

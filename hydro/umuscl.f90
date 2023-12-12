@@ -169,11 +169,11 @@ subroutine unsplit(uin,gravin,pin,flux,tmp,dx,dy,dz,dt,ngrid)
   endif
 
   !sinktest
-#ifdef SINKTEST
-  if(momentum_feedback)then
-     call stellar_momentum(pin,flux,dx,dy,dz,dt,ngrid)
-  endif
-#endif 
+!#ifdef SINKTEST
+!  if(momentum_feedback)then
+!     call stellar_momentum(pin,flux,dx,dy,dz,dt,ngrid)
+!  endif
+!#endif 
   !sinktest
 
 end subroutine unsplit

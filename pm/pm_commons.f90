@@ -7,7 +7,7 @@ module pm_commons
   implicit none
 
   !sinktest 
-#ifdef SINKTEST
+#ifdef SINKTEST 
   ! Sink particle related arrays
   real(dp), allocatable, dimension(:) :: msink, r2sink, v2sink, c2sink, oksink_new, oksink_all, tsink
   real(dp), allocatable, dimension(:) :: msink_new, msink_all, r2k, v2sink_new, c2sink_new, tsink_new, tsink_all
@@ -229,7 +229,7 @@ contains
   !sinktest 
 
   !tracer 
-#ifdef MC_tracer
+!#ifdef MC_tracer
   elemental logical pure function is_star_tracer(typep)
     type(part_t), intent(in) :: typep
     is_star_tracer = typep%family == FAM_TRACER_STAR
@@ -244,7 +244,7 @@ contains
     type(part_t), intent(in) :: typep
     is_gas_tracer = typep%family == FAM_TRACER_GAS
   end function is_gas_tracer
-#endif   
+!#endif   
   !tracer   
 
   elemental function part2int (part)

@@ -261,6 +261,11 @@ subroutine update_time(ilevel)
               if(numbtot(1,i)>0)write(*,999)i,numbtot(1:4,i)
            end do
 
+#ifdef SINKTEST
+           if(sink) then 
+            call write_sink_props   
+           endif  
+#endif 
            !----------------------------------------------
            ! Output mass and energy conservation to screen
            !----------------------------------------------
@@ -279,11 +284,11 @@ subroutine update_time(ilevel)
 #endif
 #endif
            if(pic)then
-              write(*,888)nstep,t,dt,aexp,&
+              write(*,888)nstep,t,dt,1.0/aexp-1.0,&
                    & real(100.0D0*dble(used_mem_tot)/dble(ngridmax+1)),&
                    & real(100.0D0*dble(npartmax-numbp_free_tot)/dble(npartmax+1))
            else
-              write(*,888)nstep,t,dt,aexp,&
+              write(*,888)nstep,t,dt,1.0/aexp-1.0,&
                    & real(100.0D0*dble(used_mem_tot)/dble(ngridmax+1))
            endif
            itest=1
@@ -315,11 +320,11 @@ subroutine update_time(ilevel)
   if(mod(nstep,ncontrol)==0)then
      if(myid==1.and.itest==0)then
         if(pic)then
-           write(*,888)nstep,t,dt,aexp,&
+           write(*,888)nstep,t,dt,1.0/aexp-1.0,&
                 & real(100.0D0*dble(used_mem_tot)/dble(ngridmax+1)),&
                 & real(100.0D0*dble(npartmax-numbp_free_tot)/dble(npartmax+1))
         else
-           write(*,888)nstep,t,dt,aexp,&
+           write(*,888)nstep,t,dt,1.0/aexp-1.0,&
                 & real(100.0D0*dble(used_mem_tot)/dble(ngridmax+1))
         endif
      end if
@@ -364,7 +369,7 @@ subroutine update_time(ilevel)
 778 format(' Main step=',i7,' mcons=',1pe9.2,' econs=',1pe9.2, &
          & ' epot=',1pe9.2,' ekin=',1pe9.2,' eint=',1pe9.2)
 888 format(' Fine step=',i7,' t=',1pe12.5,' dt=',1pe10.3, &
-         & ' a=',1pe10.3,' mem=',0pF4.1,'% ',0pF4.1,'%')
+         & ' z=',1pe10.3,' mem=',0pF4.1,'% ',0pF4.1,'%')
 999 format(' Level ',I2,' has ',I10,' grids (',3(I8,','),')')
 
 end subroutine update_time

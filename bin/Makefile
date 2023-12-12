@@ -23,7 +23,7 @@ RT=0
 MPI=1
 MPIF90 = mpiifort
 # Root name of executable
-EXEC = ramses_mf
+EXEC = ramses_test
 # Use Grackle cooling? 1=Yes, 0=No
 GRACKLE=0
 # Number of metal species
@@ -41,7 +41,7 @@ NENER = 0+$(NCR)
 # Number of passive scalars
 NPSCAL = 0
 # Activate SINK particles 
-SINK=0
+SINK=1
 #Activate MC tracers 
 MC_TRACER=0
 
@@ -76,7 +76,7 @@ ifeq ($(RT),1)
 endif
 
 ifeq ($(SINK),1)
-   DEFINES += -DSINKTEST 
+   DEFINES += -DSINKTEST
 endif
 
 ifeq ($(MC_TRACER),1)
@@ -153,7 +153,7 @@ endif
 ifneq ($(NCR),0)
    VPATH += ../cr:
 endif
-VPATH += ../hydro:../pm:../poisson:../amr:../io
+VPATH += ../hydro:../pm:../poisson:../amr:../io:../amr/geometry
 #############################################################################
 # All objects
 MODOBJ = mpi_mod.o amr_parameters.o amr_commons.o random.o pm_parameters.o \
@@ -173,16 +173,15 @@ AMROBJ = read_params.o init_amr.o init_time.o init_refine.o adaptive_loop.o \
          physical_boundaries.o virtual_boundaries.o refine_utils.o \
          nbors_utils.o hilbert.o load_balance.o title.o sort.o cooling_fine.o \
          units.o light_cone.o movie.o memory.o end.o
+
 # Particle-Mesh objects
 PMOBJ = init_part.o output_part.o rho_fine.o synchro_fine.o move_fine.o \
         newdt_fine.o particle_tree.o add_list.o remove_list.o star_formation.o \
         feedback.o clump_finder.o clump_merger.o 
-
 ifeq ($(SINK),1)
-   PMOBJ += sink_particle.o flag_formation_sites.o init_sink.o output_sink.o
-	 					sink_particle_tracer.o utils.o
+   PMOBJ += utils.o geom_types.o geom_utils.o geom_distances.o geom_volumes.o \
+						sink_particle.o flag_formation_sites.o init_sink.o output_sink.o 
 endif
-
 ifeq ($(MC_TRACER),1)
    PMOBJ += tracer_utils.o sink_particle_tracer.o
 endif

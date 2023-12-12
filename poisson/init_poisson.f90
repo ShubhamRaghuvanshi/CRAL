@@ -33,10 +33,12 @@ subroutine init_poisson
   endif
   !sinktest
 #ifdef SINKTEST
-  allocate(rho_star (1:ncell))  
-  rho_star=0d0
-  !allocate(star_rho_top(1:ncell))
-  !star_rho_top=0d0
+  if(sink) then 
+   allocate(rho_star (1:ncell))  
+   rho_star=0d0
+   !allocate(star_rho_top(1:ncell))
+   !star_rho_top=0d0
+  endif 
 #endif 
   !sinktest
 
