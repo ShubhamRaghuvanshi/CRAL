@@ -1,4 +1,5 @@
 import os 
+import matplotlib.pyplot as plt
 
 #constants 
 pi = 3.14159265
@@ -199,3 +200,201 @@ def sink_prop_return(simdir, sinknum, propnum):
       propval = float(line.split(',')[propnum])      
       prop_arr.append(propval) 
   return prop_arr
+
+
+def give_massive_sinkid(simdir, Nsink):
+  massive_id = 1
+  msinkmax = 0
+  for isink in range (1, Nsink+1) :
+    sinkmass   = sink_prop_return(simdir, isink, 1)
+    Ntime      = len(sinkmass)
+    if(sinkmass[Ntime -1 ] > msinkmax ):
+      msinkmax = sinkmass[Ntime -1 ]
+      massive_id = isink  
+
+  print("massive sink : ", massive_id)
+  return massive_id
+
+cbar = ['r', 'g', 'b', 'k']
+mbar = ["o", "^", "s", "h", "D" ]
+
+def compare_sinkmasses(simdir_arr, label_arr, sinkid_arr) :
+  plt.xlabel('Redshift')
+  plt.ylabel('Msink[Msun]')
+  plt.title('Sinkmasses')
+  plt.yscale('log')
+
+  isink =0
+  imgname = "sinkmass" 
+  for simdir in simdir_arr :
+    sinkid   = sinkid_arr[isink]
+    plabel   = label_arr[isink]
+    sinkmass = sink_prop_return(simdir, sinkid, 1)
+    aexp_arr = sink_prop_return(simdir, sinkid, 10)
+
+    Ntime        = len(aexp_arr)
+    Z_arr        = []
+
+    for itime in range(0, Ntime):
+      aexp = aexp_arr[itime]
+      z    = 1.0/aexp -1.0
+      give_units(aexp)
+      sinkmass[itime]   = (scale_M/Msun) * sinkmass[itime]
+      Z_arr.append(z)
+    plt.plot(Z_arr, sinkmass,  label=plabel, color=cbar[isink] ,marker='o', linestyle='-')
+    imgname = imgname + "_" + plabel
+    isink   = isink + 1
+  plt.legend()
+  plt.gca().invert_xaxis()
+  plt.tight_layout()
+  imgname = imgname + ".png"
+  plt.savefig(imgname)
+
+def compare_sinkdmdt(simdir_arr, label_arr, sinkid_arr) :
+  plt.xlabel('Redshift')
+  plt.ylabel('dmdsink_dt[Msun/Myr]')
+  plt.title('Sink accretion rate')
+  plt.yscale('log')
+
+  isink =0
+  imgname = "dmdt_z" 
+  for simdir in simdir_arr :
+    sinkid      = sinkid_arr[isink]
+    plabel      = label_arr[isink]
+    sink_dmBHdt = sink_prop_return(simdir, sinkid, 9)
+    aexp_arr    = sink_prop_return(simdir, sinkid, 10)
+
+    Ntime        = len(aexp_arr)
+    Z_arr        = []
+
+    for itime in range(0, Ntime):
+      aexp = aexp_arr[itime]
+      z    = 1.0/aexp -1.0
+      give_units(aexp)
+      sink_dmBHdt[itime]  = (scale_M/Msun)*(Myr/scale_T)*sink_dmBHdt[itime]
+      Z_arr.append(z)
+    plt.plot(Z_arr, sink_dmBHdt,  label=plabel, color=cbar[isink] ,marker='o', linestyle='-')
+    imgname = imgname + "_" + plabel
+    isink   = isink + 1
+  plt.legend()
+  plt.gca().invert_xaxis()
+  plt.tight_layout()
+  imgname = imgname + ".png"
+  plt.savefig(imgname)
+
+def plot_sinksmasses(simdir, labl, Nsinks) :
+
+  for isink in range(1, Nsinks + 1):
+    sinkmass    = sink_prop_return(simdir, isink, 1)
+    aexp_arr    = sink_prop_return(simdir, isink, 10)
+  
+    Ntime       = len(aexp_arr)
+    Z_arr       = [] 
+
+    for itime in range(0, Ntime):
+      aexp = aexp_arr[itime]
+      z  = 1.0/aexp -1.0
+      give_units(aexp)
+      sinkmass[itime]   = (scale_M/Msun) * sinkmass[itime]
+      Z_arr.append(z)
+
+    plt.plot(Z_arr, sinkmass)
+  plt.xlabel('Redshift')
+  plt.ylabel('Msink[Msun')
+  plt.title('')
+  plt.yscale('log')
+  plt.gca().invert_xaxis()
+  plt.tight_layout()
+  imgname = "sinksmasses_z_" + labl  + ".png"
+  plt.savefig(imgname)
+
+
+def plot_sinkdmdt(simdir, labl, sinkid) :
+
+  sink_dmBHdt = sink_prop_return(simdir, sinkid, 9)
+  aexp_arr    = sink_prop_return(simdir, sinkid, 10)
+  
+  Ntime       = len(aexp_arr)
+  Z_arr       = [] 
+
+  for itime in range(0, Ntime):
+    aexp = aexp_arr[itime]
+    z  = 1.0/aexp -1.0
+    give_units(aexp)
+    sink_dmBHdt[itime]  = (scale_M/Msun)*(Myr/scale_T)*sink_dmBHdt[itime]
+    Z_arr.append(z)
+
+  plt.plot(Z_arr, sink_dmBHdt, label=labl, color=cbar[0] ,marker='o', linestyle='-')
+  plt.xlabel('Redshift')
+  plt.ylabel('dmdsink_dt[Msun/Myr]')
+  plt.title('')
+  plt.yscale('log')
+  plt.legend()
+  plt.gca().invert_xaxis()
+  plt.tight_layout()
+  imgname = "dmdt_z_" + labl  + ".png"
+  plt.savefig(imgname)
+
+
+def compare_sinkmasstot(simdir_arr, label_arr, sinkid_arr) :
+  plt.xlabel('Redshift')
+  plt.ylabel('Msink[Msun]')
+  plt.title('Sinkmasses')
+  plt.yscale('log')
+
+  isink =0
+  imgname = "sinkmasstot" 
+  for simdir in simdir_arr :
+    sinkid   = sinkid_arr[isink]
+    plabel   = label_arr[isink]
+    sinkmasstot = sink_prop_return(simdir, sinkid, 11)
+    aexp_arr    = sink_prop_return(simdir, sinkid, 10)
+
+    Ntime        = len(aexp_arr)
+    Z_arr        = []
+
+    for itime in range(0, Ntime):
+      aexp = aexp_arr[itime]
+      z    = 1.0/aexp -1.0
+      give_units(aexp)
+      sinkmasstot[itime]   = (scale_M/Msun) * sinkmasstot[itime]
+      Z_arr.append(z)
+    plt.plot(Z_arr, sinkmasstot,  label=plabel, color=cbar[isink] ,marker='o', linestyle='-')
+    imgname = imgname + "_" + plabel
+    isink   = isink + 1
+  plt.legend()
+  plt.gca().invert_xaxis()
+  plt.tight_layout()
+  imgname = imgname + ".png"
+  plt.savefig(imgname)
+
+#plot total star mass vs total sink mass w.r.t redshift
+def star_vs_sink_mass(simdir, labl, sinkid):
+  aexp_arr     = sink_prop_return(simdir, sinkid, 10)
+  sinkmasstot  = sink_prop_return(simdir, sinkid, 11)
+  starmasstot  = sink_prop_return(simdir, sinkid, 12)
+  Ntime        = len(aexp_arr)
+  Z_arr        = [] 
+
+  for itime in range(0, Ntime):
+    aexp = aexp_arr[itime]
+    z    = 1.0/aexp -1.0
+    give_units(aexp)
+    sinkmasstot[itime]   = (scale_M/Msun) * sinkmasstot[itime]
+    starmasstot[itime]   = (scale_M/Msun) * starmasstot[itime]
+    Z_arr.append(z)
+
+
+  plt.plot(Z_arr, sinkmasstot,  label='M_sinktot', color=cbar[0], linestyle='-')
+  plt.plot(Z_arr, starmasstot,  label='M_startot', color=cbar[1], linestyle='-')
+  plt.gca().invert_xaxis()  
+  plt.xlabel('Redshift')
+  plt.yscale('log')
+  plt.ylabel('Mass[Msun]')
+  plt.legend()
+  plt.title('')
+  imgname = "sinkvsstar_masstot_"+ labl +".png"
+  plt.savefig(imgname)
+
+
+
