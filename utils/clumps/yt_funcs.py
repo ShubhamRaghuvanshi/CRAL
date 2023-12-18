@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 from halo_mass_function import *
 from sfr_spectrum import * 
 
-# HOP(HaloFinderOverDensity)
+# HOP(HaloFinderOverDensity
 finder_kwargs_hop = {
     "threshold":80,  
     "ptype":"DM"
@@ -296,5 +296,119 @@ def prop_diffsq(simdir_1, simdir_2, outnum):
     print( len(prop_1) ,len(prop_2), Z_1, Z_2 )
     raise ValueError("Apples and oranges")
 
+def sink_vs_star_masstot_halo(simdir, outnum):
+  outnum_char      = str(outnum).zfill(5)
+  outdir           = simdir+'/output_' + outnum_char
+  halocatalog_file = outdir + '/info_'+ outnum_char + '/info_' + outnum_char +'.0.h5'
 
+  ds       = yt.load(outdir)
+  halo_ds  = yt.load(halocatalog_file)
 
+  ad       = ds.all_data()
+  halo_ad  = halo_ds.all_data()
+
+  Z        = ds.current_redshift
+
+  NumPart   = np.array( halo_ad['halos', 'particle_number'] )  
+  Rvir      = np.array( halo_ad['halos', 'virial_radius'].in_units("kpc"))
+  halo_posx = np.array( halo_ad['halos', 'particle_position_x'] )
+  halo_posy = np.array( halo_ad['halos', 'particle_position_y'] )
+  halo_posz = np.array( halo_ad['halos', 'particle_position_z'] )
+
+  sinkmass_arr_halo = []
+  starmass_arr_halo = []
+
+  print("Nhalo tot: ",len(NumPart))
+  for ihalo in range (0,len(NumPart)):
+    if( NumPart[ihalo] > 60  ):
+      center    = [halo_posx[ihalo], halo_posy[ihalo], halo_posz[ihalo]]
+      sp        = ds.sphere(center, (40.0*Rvir[ihalo], "kpc"))
+      star_mass = np.array(sp[("star", "particle_mass")].in_units('Msun'))
+      sink_mass = np.array(sp[("sink", "particle_mass")].in_units('Msun'))
+      sinkmasstot = 0.0 
+      for ipart in range(0, len(sink_mass) ) :
+        sinkmasstot = sinkmasstot + sink_mass[ipart] 
+      starmasstot = 0.0 
+      for ipart in range(0, len(star_mass) ) :
+        starmasstot = starmasstot + star_mass[ipart] 
+      if(starmasstot > 0 and sinkmasstot > 0) : 
+        sinkmass_arr_halo.append(sinkmasstot)
+        starmass_arr_halo.append(starmasstot)
+      #print(sinkmasstot, starmasstot)
+
+  print("plotting for Nhalo : ",len(sinkmass_arr_halo), len(sinkmass_arr_halo))
+  plt.scatter( starmass_arr_halo, sinkmass_arr_halo, marker='o')
+  
+  plt.title("BH and star mass in Haloes for Z={:.2f}".format(Z))
+  plt.xlabel("Mstar[Msun]")
+  plt.ylabel("Mbh[Msun]")
+  plt.xscale("log")
+  plt.yscale("log")
+  plt.tight_layout()
+  imgname = "sink_vs_star_mass_perhalo.png"
+  print("Saving : ", imgname)
+  plt.savefig(imgname)
+
+# simply plot one smf
+def plot_star_mass_function(simdir, outnum, Mmin_log, Mmax_log, dM_log): 
+
+  outnum_char  = str(outnum).zfill(5)
+  outdir       = simdir+'/output_' + outnum_char
+  ds           = yt.load(outdir)
+  Z            = ds.current_redshift
+  ad           = ds.all_data()
+  star_masses  = np.array( ad["star", "particle_mass"].in_units('Msun'))
+  print("Found Nstars: ", len(star_masses))  
+
+  Bins         = 10**np.arange(Mmin_log, Mmax_log + dM_log, dM_log)
+  hist, edges  = np.histogram(star_masses, bins=Bins)
+  bin_centers  = (edges[1:] + edges[:-1]) / 2
+  bin_widths   = edges[1:] - edges[:-1]
+  dn_dlogm     = hist
+  err          = np.sqrt(hist)
+
+  
+  plt.title("Star Mass Function for  Z={:.2f}".format(Z))
+  plt.xscale('log')
+  plt.yscale('log')
+  plt.xlabel("Mstar[Msun]")
+  plt.ylabel("Number")
+  plt.errorbar(bin_centers, dn_dlogm, yerr=err, fmt="o", capsize=3)
+  #plt.plot(m_anal, n_anal, color='red',label=anal_label)
+  plt.tight_layout()
+  figname = "star_mass_func.png"
+  print("saving : ", figname)
+  plt.savefig(figname)
+
+# simply plot one smf
+def plot_sink_mass_function(simdir, outnum, Mmin_log, Mmax_log, dM_log): 
+
+  outnum_char  = str(outnum).zfill(5)
+  outdir       = simdir+'/output_' + outnum_char
+  ds           = yt.load(outdir)
+  Z            = ds.current_redshift
+  ad           = ds.all_data()
+  star_masses  = np.array( ad["sink", "particle_mass"].in_units('Msun'))
+  print("Found Nstars: ", len(star_masses))  
+
+  Bins         = 10**np.arange(Mmin_log, Mmax_log + dM_log, dM_log)
+  hist, edges  = np.histogram(star_masses, bins=Bins)
+  bin_centers  = (edges[1:] + edges[:-1]) / 2
+  bin_widths   = edges[1:] - edges[:-1]
+  dn_dlogm     = hist
+  err          = np.sqrt(hist)
+
+  
+  plt.title("Sink Mass Function for  Z={:.2f}".format(Z))
+  plt.xscale('log')
+  plt.yscale('log')
+  plt.xlabel("Mstar[Msun]")
+  plt.ylabel("Number")
+  plt.errorbar(bin_centers, dn_dlogm, yerr=err, fmt="o", capsize=3)
+  #plt.plot(m_anal, n_anal, color='red',label=anal_label)
+  plt.tight_layout()
+  figname = "sink_mass_func.png"
+  print("saving : ", figname)
+  plt.savefig(figname)
+      
+       

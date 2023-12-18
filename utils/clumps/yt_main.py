@@ -1,5 +1,16 @@
 import yt_funcs
 
+simdir="/u/sraghu/sim/SHUB/b128/smbhstar"
+outnum=16
+
+yt_funcs.create_halo_catalog(simdir, outnum, 0, 0)
+yt_funcs.sink_vs_star_masstot_halo(simdir, outnum)
+
+#log_M_min = 3
+#log_M_max = 13
+#delta_log_M = 0.1
+#yt_funcs.plot_sink_mass_function(simdir, outnum, log_M_min, log_M_max, delta_log_M)
+
 '''
 #compare hmf 
 simdir_1="/u/sraghu/sim/SHUB/b128/star"

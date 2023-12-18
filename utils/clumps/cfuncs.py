@@ -369,7 +369,7 @@ def compare_sinkmasstot(simdir_arr, label_arr, sinkid_arr) :
   plt.savefig(imgname)
 
 #plot total star mass vs total sink mass w.r.t redshift
-def star_vs_sink_mass(simdir, labl, sinkid):
+def star_vs_sink_masstot(simdir, labl, sinkid):
   aexp_arr     = sink_prop_return(simdir, sinkid, 10)
   sinkmasstot  = sink_prop_return(simdir, sinkid, 11)
   starmasstot  = sink_prop_return(simdir, sinkid, 12)
