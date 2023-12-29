@@ -378,12 +378,28 @@ subroutine write_sink_props
   character(LEN=5) :: sinknum_char
   integer::isink,sinkid
   logical :: directory_exists
+  real(dp)::msink_total
+  
 
   !if(verbose)then
     if(myid==1) write(*,*)'Entering write_sink_props', nsink
   !endif
 
-  if(nsink > 0 ) then 
+  if(nsink > 0 ) then
+    msink_total=0.0
+    do isink=1,nsink
+      msink_total = msink_total + msink(isink)
+    end do 
+
+    if(msink_total < 0) then 
+      write(*,*) "Negative mass sink", nsink
+      do isink=1,nsink
+        write(*,*) "msink :", isink, msink(isink)
+      end do 
+      call clean_stop
+    endif  
+
+
     do isink=1,nsink
       sinkid = idsink(isink)
       call title(sinkid,sinknum_char)
@@ -392,10 +408,10 @@ subroutine write_sink_props
       fileloc=TRIM(filename)
 
       OPEN(unit=346, file=TRIM(fileloc), form='formatted', status="unknown", position="append", action="write") 
-      write(346,'(I10,10(A1,ES20.10))')idsink(isink),',',msink(isink),&
+      write(346,'(I10,12(A1,ES20.10))')idsink(isink),',',msink(isink),&
           ',',xsink(isink,1),',',xsink(isink,2),',',xsink(isink,3),&
           ',',vsink(isink,1),',',vsink(isink,2),',',vsink(isink,3),&
-          ',',t-tsink(isink),',',dMBHoverdt(isink), ',' ,aexp
+          ',',t-tsink(isink),',',dMBHoverdt(isink), ',' ,aexp, ',', msink_total, ',', mstar_total_all 
     enddo   
     close(346)
   endif 

@@ -286,8 +286,8 @@ subroutine read_hydro_params(nml_ok)
   if(TRIM(star_maker)/='none')then
      ! For historical reference:
      ! t_star=0.1635449d0*(n_star/0.1d0)**(-0.5d0)/eps_star
-     !star=.true.
-     star=.false.
+     star=.true.
+     !star=.false.
      pic=.true.
   endif
 

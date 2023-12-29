@@ -34,7 +34,7 @@ subroutine create_sink
     call get_rho_star(ilevel)
   enddo
 
-  if(nsink<1)then
+  if(nsink<100)then
     ! Create new sink particles
     ! and attach all the particles to the grid at level 1
     call make_sink(nlevelmax)
@@ -172,8 +172,8 @@ subroutine make_sink(ilevel)
   d_star=0d0
   if (star)then
     d_star=n_star/scale_nH
-    write(*,*) "star is disabled for now"
-    call clean_stop
+    !write(*,*) "star is disabled for now"
+    !call clean_stop
   endif  
 
   ! Mesh spacing in that level
@@ -314,9 +314,11 @@ subroutine make_sink(ilevel)
            if(aexp<0.051)ok(i)=.false.
 
            ! Check if the stellar density is higher than a star/sink formation threshold
-           if(star.and.rho_star(ind_cell(i))<max(d_star, dd_sink)) then 
-            ok(i)=.false.
-            write(*,*) myid, "Well star should still be off"
+           if(star) then 
+             if(rho_star(ind_cell(i))<max(d_star, dd_sink)) then 
+               ok(i)=.false.
+               !write(*,*) myid, "Well star should still be off"
+              endif 
            endif 
 !!$        ! Check if the star ratio is higher than a certain fraction
 !!$        if(star.and.star_ratio<star_ratio_floor)ok(i)=.false.
@@ -567,7 +569,7 @@ subroutine make_sink(ilevel)
      endif
   end if
 
-  if(myid==1) write(*,*) "Create new sink particles", nsink
+  if(myid==1) write(*,*) "Create new sink particles", nsink, ntot_all
   !------------------------------
   ! Create new sink particles
   !------------------------------
@@ -2664,6 +2666,7 @@ subroutine grow_bondi(ilevel)
      v2mean =min(SUM((velocity(1:3)-vsink(isink,1:3))**2),sigmav2)
      total_volume(isink)=volume
      alpha=max((density/(d_boost/scale_nH))**boost_acc,1d0)
+     !alpha=1d0
      if(Esave(isink).eq.0d0)then
         dMBHoverdt(isink)=alpha * fourpi *density* (factG*msink(isink))**2 &
              & / (c2mean+v2mean)**1.5d0

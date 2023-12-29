@@ -510,6 +510,9 @@ subroutine star_formation(ilevel)
      ntot_star_cpu(icpu)=ntot_star_cpu(icpu-1)+ntot_star_all(icpu)
   end do
   nstar_tot=nstar_tot+ntot_all
+  !shubham
+  mstar_total_all = mtot_all
+  !shubham
   if(myid==1)then
      if(ntot_all.gt.0)then
         write(*,'(" Level=",I6," New star=",I6," Tot=",I10," Mass=",1PE10.3," Lost=",0PF5.1,"%")')&

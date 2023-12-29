@@ -23,7 +23,7 @@ RT=0
 MPI=1
 MPIF90 = mpiifort
 # Root name of executable
-EXEC = ramses_test
+EXEC = ramses_smbh
 # Use Grackle cooling? 1=Yes, 0=No
 GRACKLE=0
 # Number of metal species
