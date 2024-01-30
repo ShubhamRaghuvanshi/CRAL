@@ -1,24 +1,22 @@
 import yt_funcs
 
-simdir="/u/sraghu/sim/SHUB/b128/smbhstar"
-outnum=16
-
-yt_funcs.create_halo_catalog(simdir, outnum, 0, 0)
-yt_funcs.sink_vs_star_masstot_halo(simdir, outnum)
-
-#log_M_min = 3
-#log_M_max = 13
-#delta_log_M = 0.1
-#yt_funcs.plot_sink_mass_function(simdir, outnum, log_M_min, log_M_max, delta_log_M)
+'''
+simdir_1="/u/sraghu/sim/SHUB/b128/star"
+simdir_2="/u/sraghu/sim/SHUB/b128/smbh2"
+simdir_3="/u/sraghu/sim/SHUB/b128/smbhstar"
+simdir_4="/u/sraghu/sim/SHUB/b128/smbhfeed"
+outnum=15
+'''
 
 '''
-#compare hmf 
-simdir_1="/u/sraghu/sim/SHUB/b128/star"
-simdir_2="/u/sraghu/sim/SHUB/b128/smbhstar"
-outnum=13
+yt_funcs.create_halo_catalog(simdir_1, outnum, 0, 0)
+yt_funcs.halomass_vs_rvir(simdir_1, "star", outnum)
+'''
 
-simdir_arr = [simdir_1, simdir_2]
-simtyp_arr  = [ "star", "star_sink"]
+'''
+#compare hmf
+simdir_arr = [simdir_1, simdir_2, simdir_3, simdir_4]
+simtyp_arr  = [ "star", "sink_nostar", "sink_star", "sink_feed"]
 fitfunc_arr = [1,2,3]
 for simdir in simdir_arr: 
   yt_funcs.create_halo_catalog(simdir, outnum, 0, 0)
@@ -26,39 +24,37 @@ yt_funcs.compare_hmf(simdir_arr, simtyp_arr, outnum, fitfunc_arr)
 '''
 
 '''
+simdir_arr = [simdir_1, simdir_3, simdir_4]
+simtyp_arr  = [ "star",  "sink_star", "sink_feed"]
 #compare sfr
-simdir_1="/u/sraghu/sim/SHUB/b128/star"
-simdir_2="/u/sraghu/sim/SHUB/b128/smbhstar"
-outnum=16
-
-simdir_arr = [simdir_1, simdir_2]
-simtyp_arr  = [ "star", "star_sink"]
 for simdir in simdir_arr:
-  yt_funcs.write_starfile(simdir, outnum,1)
+  yt_funcs.write_starfile(simdir, outnum,0)
 yt_funcs.compare_sfr(simdir_arr, simtyp_arr ,outnum )
 '''
 
+'''
+simdir_arr = [simdir_1, simdir_3, simdir_4]
+simtyp_arr  = [ "star",  "sink_star", "sink_feed"]
+log_M_min = 3
+log_M_max = 13
+delta_log_M = 0.1
+yt_funcs.compare_star_mass_function(simdir_arr, simtyp_arr, outnum, log_M_min, log_M_max, delta_log_M)
+'''
 
-#simdir="/u/sraghu/sim/CRAL/b128/star"
-#simname = "star"
-#simdir_arr = [simdir]
-#simname_arr = [simname]
-#outnum=2
+'''
+#simdir_arr = [simdir_3, simdir_4]
+#simtyp_arr  = [ "sink_star", "sink_feed"]
+yt_funcs.create_halo_catalog(simdir_4, outnum, 0, 0)
+yt_funcs.sink_vs_star_masstot_halo(simdir_4, "sinkfeed", outnum)
+'''
 
-#yt_funcs.create_halo_catalog(simdir, outnum, 0)
-#yt_funcs.plot_hmf(simdir, outnum, 1)
+simdir="/u/sraghu/sim/SHUB/b128/smbh"
+simtyp="smbhstar"
+outnum=15
+#yt_funcs.plot_proj_gasdens(simdir, outnum, simtyp)
+#yt_funcs.plot_proj_gastemp(simdir, outnum, simtyp)
+#yt_funcs.plot_proj_DMdens(simdir, outnum, simtyp)
+#yt_funcs.create_halo_catalog(simdir, outnum, 0, 0)
+#yt_funcs.plot_proj_halo_gasdens(simdir, outnum, simtyp,1)
 
-
-
-
-#simdir_arr  = [simdir_1, simdir_2]
-
-#yt_funcs.write_starfile(simdir, outnum)
-#star_masses = yt_funcs.read_star_prop(simdir, outnum, 5)
-#print(star_masses)
-
-
-#simdir_1="/u/sraghu/sim/SHUB/b128/star"
-#simdir_2="/u/sraghu/sim/CRAL/b128/star"
-#outnum=16
-#yt_funcs.prop_diffsq(simdir_1, simdir_2, outnum)
+yt_funcs.write_halos(simdir, outnum)

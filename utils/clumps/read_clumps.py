@@ -1,151 +1,52 @@
 import cfuncs
-import math
-import matplotlib.pyplot as plt
 
-#simdir_1="/u/sraghu/sim/SHUB/b128/smbh"
-#simdir_2="/u/sraghu/sim/SHUB/b128/smbhstar"
-#sinkid_1 = cfuncs.give_massive_sinkid(simdir_1, 200)
-#sinkid_2 = cfuncs.give_massive_sinkid(simdir_2, 200)
-#simdir_arr = [simdir_1, simdir_2]
-#symnam_arr = ["smbh", "smbhstar"]
-#sinkid_arr = [1, 1]
-#cfuncs.compare_sinkmasstot(simdir_arr, symnam_arr, sinkid_arr)  
-#cfuncs.compare_sinkdmdt  (simdir_arr, symnam_arr, sinkid_arr)  
+simdir              = "/u/sraghu/sim/SHUB/b128/smbhstar"
+outnum              = 15
+halonum             = 1
+plotsinks           = True
+plotstars           = True
+plotcircle          = True
+overwrite_densbin   = True
+overwrite_sink      = False
+overwrite_star      = False
+boxlen_comov        = 10
+dir                 = 'z'
+#cfuncs.plot_halodens(simdir, outnum, halonum, plotsinks, plotcircle, plotstars, overwrite_densbin, overwrite_sink, overwrite_star, boxlen_comov, dir)
 
-simdir = "/u/sraghu/sim/SHUB/b128/smbhstar"
-label  = "smbhstar"
-cfuncs.star_vs_sink_mass(simdir, label, 1)
-#cfuncs.plot_sinksmasses(simdir, label, 20)
-#sinkid = 7
-#cfuncs.plot_sinkdmdt(simdir, label, sinkid)
 
-'''
-simdir="/u/sraghu/sim/SHUB/b128/smbh2"
-Nsinks = 200
-massive_id = cfuncs.give_massive_sinkid(simdir, Nsinks)
-print(massive_id)
-'''
+plotsinkvsstar = False
+overwrite_halo = False
+cfuncs.sink_star_halo_mass(simdir, outnum, overwrite_sink, overwrite_star, overwrite_halo, plotsinkvsstar ,boxlen_comov)
+
+#simdir_1="/u/sraghu/sim/SHUB/b128/star"
+#simdir_2="/u/sraghu/sim/SHUB/b128/smbh"
+#simdir_3="/u/sraghu/sim/SHUB/b128/smbhstar"
+#simdir_4="/u/sraghu/sim/SHUB/b128/smbhfeed"
 
 '''
-#give most massive sink id 
-simdir="/u/sraghu/sim/SHUB/b128/smbh2"
-Nsink=203
-massive_id_1 = 1
-msinkmax = 0
-for isink in range (1, Nsink+1) :
-  sinkmass   = cfuncs.sink_prop_return(simdir, isink, 1)
-  Ntime = len(sinkmass)
-  if(sinkmass[Ntime -1 ] > msinkmax ):
-    msinkmax = sinkmass[Ntime -1 ]
-    massive_id_1 = isink  
-
-print("massive sink : ", massive_id_1)
-
-
-simdir="/u/sraghu/sim/SHUB/b128/smbhstar"
-Nsink=203
-massive_id_2 = 1
-msinkmax = 0
-for isink in range (1, Nsink+1) :
-  sinkmass   = cfuncs.sink_prop_return(simdir, isink, 1)
-  Ntime = len(sinkmass)
-  if(sinkmass[Ntime -1 ] > msinkmax ):
-    msinkmax = sinkmass[Ntime -1 ]
-    massive_id_2 = isink
-
-print("massive sink : ", massive_id_2)
-
-
-
-#plot mass evolution of a sink
-simdir="/u/sraghu/sim/SHUB/b128/smbh2"
-middlename="sinkandstar"
-sinkid = massive_id_1
-sinkmass = cfuncs.sink_prop_return(simdir, sinkid, 1)
-aexp_arr    = cfuncs.sink_prop_return(simdir, sinkid, 10)
-
-Ntime        = len(aexp_arr)
-Z_arr        = [] 
-
-for itime in range(0, Ntime):
-  aexp = aexp_arr[itime]
-  z    = 1.0/aexp -1.0
-  cfuncs.give_units(aexp)
-  sinkmass[itime]   = (cfuncs.scale_M/cfuncs.Msun) * sinkmass[itime]
-  Z_arr.append(z)
-
-plt.plot(Z_arr, sinkmass,  label='sink', marker='o', linestyle='-')
-
-#plot mass evolution of a sink
-simdir="/u/sraghu/sim/SHUB/b128/smbhstar"
-middlename="sinkandstar"
-sinkid = massive_id_2
-sinkmass = cfuncs.sink_prop_return(simdir, sinkid, 1)
-aexp_arr    = cfuncs.sink_prop_return(simdir, sinkid, 10)
-
-Ntime        = len(aexp_arr)
-Z_arr        = []
-
-for itime in range(0, Ntime):
-  aexp = aexp_arr[itime]
-  z    = 1.0/aexp -1.0
-  cfuncs.give_units(aexp)
-  sinkmass[itime]   = (cfuncs.scale_M/cfuncs.Msun) * sinkmass[itime]
-  Z_arr.append(z)
-
-plt.plot(Z_arr, sinkmass,  label='sink_and_star', marker='o', linestyle='-')
-
-
-plt.xlabel('Redshift')
-#plt.xscale('log')
-plt.yscale('log')
-plt.ylabel('Msink[Msun]')
-plt.gca().invert_xaxis()
-plt.title('')
-plt.legend()
-imgname = "msink_z_" + middlename  + ".png"
-plt.tight_layout()
-plt.savefig(imgname)
+#compare total mass in sinks 
+simdir_arr = [simdir_2, simdir_3, simdir_4]
+simtyp_arr = ["sink_nostar", "sink_star", "sink_feed"]
+sinkid_2   = cfuncs.give_longest_file(simdir_2)
+sinkid_3   = cfuncs.give_longest_file(simdir_3)
+sinkid_4   = cfuncs.give_longest_file(simdir_4) 
+sinkid_arr = [sinkid_2, sinkid_3, sinkid_4]
+cfuncs.compare_sinkmasstot(simdir_arr, simtyp_arr, sinkid_arr) 
 '''
 
 
 '''
-#plot accretion rate of a sink
-
-simdir="/u/sraghu/sim/SHUB/b128/smbh_3"
-middlename="sinkandstar"
-sinkid = 3
-sink_dmBHdt = cfuncs.sink_prop_return(simdir, sinkid, 9)
-aexp_arr    = cfuncs.sink_prop_return(simdir, sinkid, 10)
-
-Ntime        = len(aexp_arr)
-Z_arr        = [] 
-
-aexp  = 0.166761995903719
-cfuncs.give_units(aexp)
-print("scale T :", cfuncs.scale_T)
-
-for itime in range(0, Ntime):
-  aexp = aexp_arr[itime]
-  z    = 1.0/aexp -1.0
-  cfuncs.give_units(aexp)
-  sink_dmBHdt[itime]   = (cfuncs.scale_M/cfuncs.Msun) *( cfuncs.Myr/cfuncs.scale_T) * sink_dmBHdt[itime]
-  #sinkmass[itime]   = (cfuncs.scale_M/cfuncs.Msun) * sinkmass[itime]
-  Z_arr.append(z)
-
-
-plt.clf()
-plt.plot(Z_arr, sink_dmBHdt,  label='', marker='o', linestyle='-')
-plt.xlabel('Redshift')
-#plt.xscale('log')
-plt.yscale('log')
-plt.ylabel('dmdsink_dt[Msun/Myr]')
-plt.gca().invert_xaxis()
-plt.title('')
-imgname = "dmdt_z_" + middlename  + ".png"
-plt.savefig(imgname)
+#compare most massive sink mass
+simdir_arr = [simdir_2, simdir_3, simdir_4]
+simtyp_arr = ["sink_nostar", "sink_star", "sink_feed"]
+sinkid_2   = cfuncs.give_massive_sinkid(simdir_2)
+sinkid_3   = cfuncs.give_massive_sinkid(simdir_3)
+sinkid_4   = cfuncs.give_massive_sinkid(simdir_4)
+sinkid_arr = [sinkid_2, sinkid_3, sinkid_4]
+cfuncs.compare_sinkmasses(simdir_arr, simtyp_arr, sinkid_arr)
 '''
 
+#plot total star vs sink mass
 
 '''
 #plot masses of Nsink number of sinks
@@ -178,44 +79,6 @@ plt.title('')
 plt.savefig("sinkmassall_smbhstar.png")
 '''
 
-'''
-#compare total sinkmasses
-simdir_1="/u/sraghu/sim/SHUB/b128/smbh"
-simdir_2="/u/sraghu/sim/SHUB/b128/smbhstar"
-outnum=1
-
-simdir_arr = [simdir_1,simdir_2]
-simtyp_arr  = [ "sink", "star_sink"]
-sinkid       = 1 
-
-isim =0 
-for simdir in simdir_arr:
-  print("simdir: ", simdir)
-  aexp_arr      = cfuncs.sink_prop_return(simdir, sinkid, 10)
-  sinkmasstot   = cfuncs.sink_prop_return(simdir, sinkid, 11)
-
-  Ntime        = len(aexp_arr)
-  Z_arr        = [] 
-
-  for itime in range(0, Ntime):
-    aexp = aexp_arr[itime]
-    z    = 1.0/aexp -1.0
-    cfuncs.give_units(aexp)
-    sinkmasstot[itime]   = (cfuncs.scale_M/cfuncs.Msun) * sinkmasstot[itime]
-    Z_arr.append(z)
-
-  plt.plot(Z_arr, sinkmasstot,  label=simtyp_arr[isim],  linestyle='-')
-  isim = isim + 1
-plt.gca().invert_xaxis()  
-plt.xlabel('Redshift')
-#plt.xscale('log')
-plt.yscale('log')
-plt.ylabel('MsinkTot[Msun]')
-#plt.ylabel('Xpos')
-plt.legend()
-plt.title('')
-plt.savefig("sinkmasstot_1.png")
-'''
 
 '''
 #plot total star mass vs total sink mass w.r.t redshift 

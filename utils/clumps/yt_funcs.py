@@ -1,10 +1,12 @@
 import yt 
 from yt.extensions.astro_analysis.halo_analysis import HaloCatalog
+import yt.visualization.eps_writer as eps
 import os
 import numpy as np
 import matplotlib.pyplot as plt
 from halo_mass_function import *
 from sfr_spectrum import * 
+from PIL import Image, ImageDraw, ImageFont
 
 # HOP(HaloFinderOverDensity
 finder_kwargs_hop = {
@@ -34,15 +36,16 @@ def create_halo_catalog(simdir, outnum, MethId, overwrite) :
   halocatalog_file = outdir + '/info_'+ outnum_char + '/info_' + outnum_char +'.0.h5'
 
   if(overwrite) :
-    print("overwriting :", halocatalog_file )
-
+    command = f'rm {sfr_file}'
+    print("eceuting", command)
+    os.system(command)   
 
   if( not os.path.exists(halocatalog_file) ) :
     ds = yt.load(outdir)
     halo_catalog = HaloCatalog(data_ds=ds, finder_method=FinderMethods[MethId], finder_kwargs=FinderKwargs[MethId], output_dir = outdir)
     halo_catalog.create()
   else :
-    print("Halo Catalog file already exists")
+    print("already exists :", halocatalog_file)
 
 log_M_min = 9
 log_M_max = 13
@@ -119,8 +122,6 @@ def compare_hmf(simdir_arr, simname_arr ,outnum ,fitfunc_arr):
   plt.yscale('log')
   plt.xlabel("Halo Mass (Msun)")
   plt.ylabel("Number of Halos")
-  
-
   iout=0
   for simdir in simdir_arr :
 
@@ -162,9 +163,12 @@ def compare_hmf(simdir_arr, simname_arr ,outnum ,fitfunc_arr):
     m_anal = hmf.masses_analytic[:-1]
     anal_label = label_arr[fit_func -1]
     plt.plot(m_anal, n_anal, color=cbar[ifunc],label=anal_label)
-    plt.legend(loc='upper right')
+    plt.legend()
     ifunc = ifunc + 1
-  plt.savefig("comp_hmf_2.png")
+  plt.tight_layout()  
+  imgname="comp_hmf.png"
+  print("Saving : ", imgname)
+  plt.savefig(imgname)
 
 
 #star functions 
@@ -189,7 +193,7 @@ def write_starfile(simdir, outnum, overwrite):
     threshold  = ds.quan(0.1, "Myr")
     mass_old   = mass[age > threshold]
     ct_old     = ct[age > threshold]
-    sp         = ds.sphere("c", (10000.0, "kpc"))
+    sp         = ds.sphere("c", (1000.0, "Mpc"))
 
     sfr  = StarFormationRate(ds, star_mass=mass_old, star_creation_time=ct_old, volume=sp.volume())
     #sfr = StarFormationRate(ds, star_mass=mass_old)
@@ -247,7 +251,7 @@ def compare_sfr(simdir_arr, simname_arr ,outnum ):
             Redshift.append(z)
             SFR.append(sfrcc)
     plt.plot(Redshift, SFR, linestyle="-"  ,color=cbar[iout], label=simname_arr[iout])  
-    plt.legend()
+    
     middlename = middlename + "_" + simname_arr[iout]
     iout = iout + 1    
 
@@ -260,10 +264,11 @@ def compare_sfr(simdir_arr, simname_arr ,outnum ):
     sfr = 0.015 * (1 + z)**2.7 / (1 + ((1+z)/2.9)**5.6)
     SFR_anal.append(sfr)
   
-  plt.plot(Redshift, SFR_anal, linestyle="-"  ,color=cbar[iout+1], label="Madau, Dickinson")
+  plt.plot(Redshift, SFR_anal, linestyle="-"  ,color='k', label="Madau, Dickinson")
 
   #imgname = "sfr" + middlename + ".png"  
-  imgname = "sfr_cmp_1.png"
+  imgname = "sfr_cmp.png"
+  plt.legend()
   print("Saving : ", imgname)
   plt.tight_layout()
   plt.savefig(imgname)
@@ -296,7 +301,7 @@ def prop_diffsq(simdir_1, simdir_2, outnum):
     print( len(prop_1) ,len(prop_2), Z_1, Z_2 )
     raise ValueError("Apples and oranges")
 
-def sink_vs_star_masstot_halo(simdir, outnum):
+def sink_vs_star_masstot_halo(simdir, simname, outnum):
   outnum_char      = str(outnum).zfill(5)
   outdir           = simdir+'/output_' + outnum_char
   halocatalog_file = outdir + '/info_'+ outnum_char + '/info_' + outnum_char +'.0.h5'
@@ -337,78 +342,322 @@ def sink_vs_star_masstot_halo(simdir, outnum):
       #print(sinkmasstot, starmasstot)
 
   print("plotting for Nhalo : ",len(sinkmass_arr_halo), len(sinkmass_arr_halo))
-  plt.scatter( starmass_arr_halo, sinkmass_arr_halo, marker='o')
+  plt.scatter( starmass_arr_halo, sinkmass_arr_halo, marker='o', label = simname)
   
   plt.title("BH and star mass in Haloes for Z={:.2f}".format(Z))
   plt.xlabel("Mstar[Msun]")
   plt.ylabel("Mbh[Msun]")
   plt.xscale("log")
   plt.yscale("log")
+  plt.legend()
   plt.tight_layout()
-  imgname = "sink_vs_star_mass_perhalo.png"
+  imgname = "sink_vs_star_mass_perhalo_" + simname +  ".png"
   print("Saving : ", imgname)
   plt.savefig(imgname)
 
-# simply plot one smf
-def plot_star_mass_function(simdir, outnum, Mmin_log, Mmax_log, dM_log): 
+
+def halomass_vs_rvir(simdir, simname, outnum):
+  outnum_char      = str(outnum).zfill(5)
+  outdir           = simdir+'/output_' + outnum_char
+  halocatalog_file = outdir + '/info_'+ outnum_char + '/info_' + outnum_char +'.0.h5'
+
+  ds       = yt.load(outdir)
+  halo_ds  = yt.load(halocatalog_file)
+
+  ad       = ds.all_data()
+  halo_ad  = halo_ds.all_data()
+
+  Z        = ds.current_redshift
+
+  NumPart   = np.array( halo_ad['halos', 'particle_number'] )
+  Rvir      = np.array( halo_ad['halos', 'virial_radius'].in_units("kpc"))
+  halo_mass = np.array( halo_ad['halos', 'particle_mass'].in_units("Msun") )
+
+  halomass_arr = []
+  Rvir_arr     = []   
+
+  print("Nhalo tot: ",len(NumPart))
+  for ihalo in range (0,len(NumPart)):
+    if( NumPart[ihalo] > 60  ):
+      halomass_arr.append(halo_mass[ihalo])
+      Rvir_arr.append( Rvir[ihalo] )  
+  
+  plt.scatter(Rvir_arr, halomass_arr, color='red',marker='o')
+  plt.title("Z={:.2f}".format(Z))
+  plt.xlabel("Rvir[Kpc]")
+  plt.ylabel("Mhalo[Msun]")
+  #plt.xscale("log")
+  plt.yscale("log")
+  #plt.legend()
+  plt.tight_layout()
+  imgname = "halomass_vs_rvir.png" 
+  plt.savefig(imgname)
+
+
+def compare_star_mass_function(simdir_arr, simname_arr, outnum, Mmin_log, Mmax_log, dM_log): 
 
   outnum_char  = str(outnum).zfill(5)
-  outdir       = simdir+'/output_' + outnum_char
-  ds           = yt.load(outdir)
-  Z            = ds.current_redshift
-  ad           = ds.all_data()
-  star_masses  = np.array( ad["star", "particle_mass"].in_units('Msun'))
-  print("Found Nstars: ", len(star_masses))  
-
-  Bins         = 10**np.arange(Mmin_log, Mmax_log + dM_log, dM_log)
-  hist, edges  = np.histogram(star_masses, bins=Bins)
-  bin_centers  = (edges[1:] + edges[:-1]) / 2
-  bin_widths   = edges[1:] - edges[:-1]
-  dn_dlogm     = hist
-  err          = np.sqrt(hist)
-
-  
-  plt.title("Star Mass Function for  Z={:.2f}".format(Z))
   plt.xscale('log')
   plt.yscale('log')
   plt.xlabel("Mstar[Msun]")
   plt.ylabel("Number")
-  plt.errorbar(bin_centers, dn_dlogm, yerr=err, fmt="o", capsize=3)
-  #plt.plot(m_anal, n_anal, color='red',label=anal_label)
+
+  isim =0 
+  for simdir in simdir_arr:
+    outdir       = simdir+'/output_' + outnum_char
+    ds           = yt.load(outdir)
+    Z            = ds.current_redshift
+    if(isim == 0 ) :
+      plt.title("Star Mass Function for  Z={:.2f}".format(Z))
+
+    ad           = ds.all_data()
+    star_masses  = np.array( ad["star", "particle_mass"].in_units('Msun'))
+    print("Found Nstars: ", len(star_masses))  
+
+    Bins         = 10**np.arange(Mmin_log, Mmax_log + dM_log, dM_log)
+    hist, edges  = np.histogram(star_masses, bins=Bins)
+    bin_centers  = (edges[1:] + edges[:-1]) / 2
+    bin_widths   = edges[1:] - edges[:-1]
+    dn_dlogm     = hist
+    err          = np.sqrt(hist)
+    labl         = simname_arr[isim] 
+    plt.errorbar(bin_centers, dn_dlogm, yerr=err, fmt=mbar[isim], color=cbar[isim],capsize=3, label=labl)
+    isim = isim + 1
+
+  plt.legend() 
   plt.tight_layout()
   figname = "star_mass_func.png"
   print("saving : ", figname)
   plt.savefig(figname)
+       
 
-# simply plot one smf
-def plot_sink_mass_function(simdir, outnum, Mmin_log, Mmax_log, dM_log): 
+def compare_sink_mass_function(simdir_arr, simname_arr, outnum, Mmin_log, Mmax_log, dM_log): 
 
   outnum_char  = str(outnum).zfill(5)
-  outdir       = simdir+'/output_' + outnum_char
-  ds           = yt.load(outdir)
-  Z            = ds.current_redshift
-  ad           = ds.all_data()
-  star_masses  = np.array( ad["sink", "particle_mass"].in_units('Msun'))
-  print("Found Nstars: ", len(star_masses))  
-
-  Bins         = 10**np.arange(Mmin_log, Mmax_log + dM_log, dM_log)
-  hist, edges  = np.histogram(star_masses, bins=Bins)
-  bin_centers  = (edges[1:] + edges[:-1]) / 2
-  bin_widths   = edges[1:] - edges[:-1]
-  dn_dlogm     = hist
-  err          = np.sqrt(hist)
-
-  
-  plt.title("Sink Mass Function for  Z={:.2f}".format(Z))
   plt.xscale('log')
   plt.yscale('log')
-  plt.xlabel("Mstar[Msun]")
+  plt.xlabel("Msink[Msun]")
   plt.ylabel("Number")
-  plt.errorbar(bin_centers, dn_dlogm, yerr=err, fmt="o", capsize=3)
-  #plt.plot(m_anal, n_anal, color='red',label=anal_label)
+
+  isim =0 
+  for simdir in simdir_arr:
+    outdir       = simdir+'/output_' + outnum_char
+    ds           = yt.load(outdir)
+    Z            = ds.current_redshift
+    if(isim == 0 ) :
+      plt.title("Sink Mass Function for  Z={:.2f}".format(Z))
+
+    ad           = ds.all_data()
+    star_masses  = np.array( ad["sink", "particle_mass"].in_units('Msun'))
+    print("Found Nstars: ", len(star_masses))  
+
+    Bins         = 10**np.arange(Mmin_log, Mmax_log + dM_log, dM_log)
+    hist, edges  = np.histogram(star_masses, bins=Bins)
+    bin_centers  = (edges[1:] + edges[:-1]) / 2
+    bin_widths   = edges[1:] - edges[:-1]
+    dn_dlogm     = hist
+    err          = np.sqrt(hist)
+    labl         = simname_arr[isim] 
+    plt.errorbar(bin_centers, dn_dlogm, yerr=err, fmt=mbar[isim], color=cbar[isim],capsize=3, label=labl)
+    isim = isim + 1
+
+  plt.legend() 
   plt.tight_layout()
   figname = "sink_mass_func.png"
   print("saving : ", figname)
   plt.savefig(figname)
-      
-       
+
+def plot_proj_gasdens(simdir, outnum, simtyp): 
+  outnum_char  = str(outnum).zfill(5)
+  outdir       = simdir+'/output_' + outnum_char
+  imgname      =  simdir  + "/temp_gasdens_proj_"+ simtyp + "_" + outnum_char  +".png"
+  imgname_z    =  simdir +  "/gasdens_proj_" + simtyp + "_"+outnum_char +  ".png"
+
+  ds = yt.load(outdir)
+  Z  = ds.current_redshift
+  p  = yt.ProjectionPlot(ds, "z", ("gas", "density"), weight_field=("gas", "density"),width=(10.0,"Mpccm/h"))
+  p.save(imgname)
+
+  image = Image.open(imgname)
+  draw = ImageDraw.Draw(image)
+  myfont = ImageFont.truetype('/usr/share/fonts/truetype/DejaVuSansMono-Bold.ttf', 42)
+  text = f"Z:{Z:.2f}"
+  text_color = (255, 0, 0)
+  draw.text((730, 36), text, font=myfont, fill=(0, 0, 0))
+  print("Saving plot: ", imgname_z)
+  image.save(imgname_z)
+
+
+def plot_proj_gastemp(simdir, outnum, simtyp): 
+  outnum_char  = str(outnum).zfill(5)
+  outdir       = simdir+'/output_' + outnum_char
+  imgname      =  simdir  + "/temp_gastemp_proj_"+ simtyp + "_" + outnum_char  +".png"
+  imgname_z    =  simdir +  "/gastemp_proj_" + simtyp + "_"+outnum_char +  ".png"
+
+  ds = yt.load(outdir)
+  Z  = ds.current_redshift
+
+  p = yt.ProjectionPlot(ds, "z", ("gas", "temperature"), weight_field=("gas", "density") ,width=(10.0,"Mpccm/h")) 
+  p.set_cmap(("gas", "temperature"), "afmhot")
+  p.set_zlim( ("gas", "temperature"), 1e2, 1e6 )
+  p.save(imgname)
+
+  image = Image.open(imgname)
+  draw = ImageDraw.Draw(image)
+  myfont = ImageFont.truetype('/usr/share/fonts/truetype/DejaVuSansMono-Bold.ttf', 42)
+  text = f"Z:{Z:.2f}"
+  text_color = (255, 0, 0)
+  draw.text((730, 36), text, font=myfont, fill=(0, 0, 0))
+  print("Saving plot: ", imgname_z)
+  image.save(imgname_z)
+
+def plot_proj_DMdens(simdir, outnum, simtyp): 
+  outnum_char  = str(outnum).zfill(5)
+  outdir       =  simdir + "/output_" + outnum_char
+  imgname      =  simdir + "/temp_dmdens_proj_"+ simtyp + "_" + outnum_char  +".png"
+  imgname_z    =  simdir + "/dmdens_proj_" + simtyp + "_"+outnum_char +  ".png"
+
+  ds = yt.load(outdir)
+  Z  = ds.current_redshift
+  p = yt.ProjectionPlot(ds, "z", ('deposit', 'DM_density'), weight_field=("deposit", "DM_density") ,width=(10.0,"Mpccm/h")) 
+  p.set_cmap(('deposit', 'DM_density'), "cividis")
+  p.save(imgname)
+
+  image = Image.open(imgname)
+  draw = ImageDraw.Draw(image)
+  myfont = ImageFont.truetype('/usr/share/fonts/truetype/DejaVuSansMono-Bold.ttf', 42)
+  text = f"Z:{Z:.2f}"
+  text_color = (255, 0, 0)
+  draw.text((730, 36), text, font=myfont, fill=(0, 0, 0))
+  print("Saving plot: ", imgname_z)
+  image.save(imgname_z)
+
+def plot_proj_halo_gasdens(simdir, outnum, simtyp, numplot): 
+  outnum_char      = str(outnum).zfill(5)
+  outdir           =  simdir + "/output_" + outnum_char
+  halocatalog_file = outdir + '/info_'+ outnum_char + '/info_' + outnum_char +'.0.h5'
+
+  ds        = yt.load(outdir)
+  halo_ds   = yt.load(halocatalog_file)
+
+  ad        = ds.all_data()
+  halo_ad   = halo_ds.all_data()
+
+  Z         = ds.current_redshift
+
+  #NumPart   = np.array( halo_ad['halos', 'particle_number'] )
+  halo_mass = np.array( halo_ad['halos', 'particle_mass'].in_units("Msun") )
+  Rvir      = np.array( halo_ad['halos', 'virial_radius'].in_units("Mpccm/h"))
+  halo_posx = np.array( halo_ad['halos', 'particle_position_x'])
+  halo_posy = np.array( halo_ad['halos', 'particle_position_y'] )
+  halo_posz = np.array( halo_ad['halos', 'particle_position_z'])
+
+  sink_posx = np.array( ad['sink', 'particle_position_x'].in_units("Mpccm/h"))
+  sink_posy = np.array( ad['sink', 'particle_position_y'].in_units("Mpccm/h") )
+  sink_posz = np.array( ad['sink', 'particle_position_z'].in_units("Mpccm/h"))
+
+
+  for isink in range(0, len(sink_posx)) :
+    sep = 0 
+    for idim in range(0,3):
+      sep = sep + (halo_posx[0] - sink_posx[isink]) * (halo_posx[0] - sink_posx[isink])
+    sep = math.sqrt(sep) 
+    if(sep < 5.0*Rvir[0]): 
+      print("********", isink+1, sep*1000.0, Rvir[0]*1000.0)
+
+
+  for iplot in range(0, numplot) :
+
+    halocenter     = [halo_posx[iplot], halo_posy[iplot], halo_posz[iplot]]
+    #Rvir[iplot] = 0.001
+    #left_edge  = [halo_posx[iplot] - Rvir[iplot], halo_posy[iplot] - Rvir[iplot], halo_posz[iplot] - Rvir[iplot] ]
+    #right_edge = [halo_posx[iplot] + Rvir[iplot], halo_posy[iplot] + Rvir[iplot], halo_posz[iplot] + Rvir[iplot] ]
+    #left_edge = [halo_posx[iplot] - 0.1, halo_posy[iplot] - 0.1, halo_posz[iplot] -0.1]
+    #right_edge = [halo_posx[iplot] + 0.1, halo_posy[iplot] + 0.1, halo_posz[iplot] +0.1]
+    #center = ds.domain_center.copy()
+    #cds        = ds.region(halocenter, left_edge, right_edge)
+    #print(center)
+
+    print(halocenter)
+    print(Rvir[iplot])
+    print(len(sink_posx))
+    #print(Rvir[iplot])
+    #print(halo_ad['halos', 'particle_position_x'][iplot])
+    #print(halo_ad['halos', 'virial_radius'][iplot])
+    #print(left_edge)
+    #print(right_edge)
+    #cds = ds.region(ds.domain_center, ds.domain_left_edge, ds.domain_right_edge)
+
+    L = [1, 1, 0]  # vector normal to cutting plane
+    north_vector = [-1, 1, 0]
+
+    print("******* plotting halo of mass", halo_mass[iplot])
+
+    imgname      =  simdir + "/temp_halo_gasdens_proj_"+ simtyp + "_" + outnum_char+ "_"+ str(iplot) +".png"
+    imgname_z    =  simdir + "/halo_gasdens_proj_" + simtyp + "_"+outnum_char+ "_" + str(iplot) +".png"
+
+    #p  = yt.ProjectionPlot(ds, L, ('gas', 'density'), weight_field=('gas', 'density'), width=(5.0*Rvir[iplot],"kpccm/h"),north_vector=north_vector)
+    p  = yt.ProjectionPlot(ds, "z", ('gas', 'density'), weight_field=('gas', 'density'), center=halocenter, width=(20.0*Rvir[iplot], "Mpccm/h"))
+    #p  = yt.ParticlePlot(ds, ("sink", "particle_position_x"), ("sink", "particle_position_y"), ("sink", "particle_mass"), center=halocenter, width=(5.0*Rvir[iplot], "Mpccm/h"))
+    p.annotate_particles(width=(20.0*Rvir[iplot], "Mpccm/h"),ptype='sink', p_size=5.0)
+    #p.set_unit(("sink", "particle_mass"), "Msun")
+    #eps_fig = eps.single_plot(p)
+    #eps_fig.circle(radius=0.2, loc=(0.5, 0.5))
+    #eps_fig.save_fig("zoom-circle", format="eps")
+
+    #p.set_width((10, "Mpccm/h"))
+    #p.set_xlim(halo_posz[iplot] - Rvir[iplot], halo_posz[iplot] + Rvir[iplot])
+    #p.set_ylim(halo_posz[iplot] - Rvir[iplot], halo_posz[iplot] + Rvir[iplot])
+    #p.set_zlim(ad, halo_posz[iplot] - Rvir[iplot], halo_posz[iplot] + Rvir[iplot])
+
+    #p.set_center((halo_posx[iplot], halo_posy[iplot]))
+    p.save(imgname)
+
+    image = Image.open(imgname)
+    draw = ImageDraw.Draw(image)
+    myfont = ImageFont.truetype('/usr/share/fonts/truetype/DejaVuSansMono-Bold.ttf', 42)
+    text = f"Z:{Z:.2f}"
+    text_color = (255, 0, 0)
+    draw.text((730, 36), text, font=myfont, fill=(0, 0, 0))
+    #width, height = image.size
+    #radius = (width /Rvir[iplot] ) * Rvir[iplot]
+    #imgcenter = (int(halocenter[2] * width), int(halocenter[0] * height))
+    #draw.ellipse([(imgcenter[0] - radius, imgcenter[1] - radius),
+    #          (imgcenter[0] + radius, imgcenter[1] + radius)],
+    #        outline="black", width=2)
+    print("Saving plot: ", imgname_z)
+    image.save(imgname_z)
+
+  #center    = [halo_posx[ihalo], halo_posy[ihalo], halo_posz[ihalo]]
+  #sp        = ds.sphere(center, (40.0*Rvir[ihalo], "kpc"))
+  #star_mass = np.array(sp[("star", "particle_mass")].in_units('Msun'))
+  #sink_mass = np.array(sp[("sink", "particle_mass")].in_units('Msun'))
+
+def write_halos(simdir, outnum):
+  outnum_char       = str(outnum).zfill(5)
+  outdir           = simdir+'/output_' + outnum_char
+  halocatalog_file  = outdir + '/info_'+ outnum_char + '/info_' + outnum_char +'.0.h5'
+  halo_ds           = yt.load(halocatalog_file)
+  halo_ad           = halo_ds.all_data()
+
+  #NumPart   = np.array( halo_ad['halos', 'particle_number'] )
+  halo_mass = np.array( halo_ad['halos', 'particle_mass'].in_units("Msun") )
+  Rvir      = np.array( halo_ad['halos', 'virial_radius'].in_units("kpccm/h"))
+  halo_posx = np.array( halo_ad['halos', 'particle_position_x'])
+  halo_posy = np.array( halo_ad['halos', 'particle_position_y'] )
+  halo_posz = np.array( halo_ad['halos', 'particle_position_z'])
+  NumPart   = np.array( halo_ad['halos', 'particle_number'] )
+  nhalo     = len(halo_mass)
+
+  outfile   = outdir + '/info_'+ outnum_char + "/halodata.csv"
+
+  print("writing : ", nhalo, "halos in : ", outfile)
+  with open(outfile, 'w') as file:
+    for ihalo in range(0, nhalo):
+      line = f"{ihalo+1}\t{halo_posx[ihalo]:.6f}\t{halo_posy[ihalo]:.6f}\t{halo_posz[ihalo]:.6f}\t{Rvir[ihalo]:.6f}\t{halo_mass[ihalo]:.6f}\t{NumPart[ihalo]:.6f}\n"
+      file.write(line)
+      if(ihalo < 10):
+        print(ihalo+1, halo_posx[ihalo], halo_posy[ihalo], halo_posz[ihalo], Rvir[ihalo], halo_mass[ihalo],NumPart[ihalo])
+
+
+

@@ -1,4 +1,5 @@
 import numpy as np
+import math 
 
 #constants
 pi = 3.14159265
@@ -6,6 +7,7 @@ pi = 3.14159265
 Kilo = 1e3
 million = 1e6
 
+AU_cgs = 1.495978707e13
 Mpc = 3.0856e24 #cm
 pc = 3.0856e18
 Kpc = 3.0856e21
@@ -15,6 +17,7 @@ yr = 31536000.0 #sec
 Myr = yr*million
 
 G_cgs = 6.674e-8
+c_cgs = 29979245800.0
 
 mH = 1.6735575e-24
 mP = 1.6726219e-24
@@ -63,7 +66,7 @@ Lz = Lx
 V = Lx*Ly*Lz
 
 levelmin = 7
-levelmax = 13
+levelmax = 15
 Nx = 2**levelmin
 Ny = Nx
 Nz = Nx
@@ -112,6 +115,7 @@ print('V_cell at level ', levelmax, ' = ', "{:e}".format(V_cell_levelmax) , "h^-
 print('----------------------------------------------------')
 print('')
 
+'''
 print('----------------Code Units-------------------------')
 scale_L = (aexp*boxlength/h)*unit_L
 scale_V = scale_L*scale_L*scale_L
@@ -140,29 +144,62 @@ print('V_cell at level ', levelmax, ' = ', "{:e}".format(V_cell_levelmax*unit_vo
 
 print('----------------------------------------------------')
 print('')
-
+'''
 
 print('----------------Sink and Resolution Numbers-------------------------')
+J = 0.5
 T = 10000.0
 ktotwothirds = (5.0*kB/(G_cgs*mH)) * pow(3.0/(4.0*pi), 3)
+ktoonethird  = math.sqrt(ktotwothirds)
 dx_cell_levelmax_cgs = dx_cell_levelmax*Mpc/h
-rho_crit_cgs = ktotwothirds*T/(dx_cell_levelmax_cgs*dx_cell_levelmax_cgs)
-n_crit_cgs   = rho_crit_cgs/mH
-M_sink = rho_crit_cgs*dx_cell_levelmax_cgs*dx_cell_levelmax_cgs*dx_cell_levelmax_cgs
-M_sink = M_sink/Msun
+rho_Jeans_cgs = ktotwothirds*T/(dx_cell_levelmax_cgs*dx_cell_levelmax_cgs)
+rho_crit_cgs  = J*J*rho_Jeans_cgs
+R_Jeans_cgs   = ktoonethird * math.sqrt(T/rho_Jeans_cgs)
+R_Jeans_cgs   = R_Jeans_cgs/pow(4.0*pi/3.0, 1.0/3.0)
+n_Jeans_cgs   = rho_Jeans_cgs/mH
+
+
+#M_Jeans = rho_Jeans_cgs*dx_cell_levelmax_cgs*dx_cell_levelmax_cgs*dx_cell_levelmax_cgs
+
+M_Jeans = rho_Jeans_cgs* R_Jeans_cgs*R_Jeans_cgs*R_Jeans_cgs
+M_Jeans = M_Jeans/Msun
+
+M_Sink  = (1.0 - J*J)*rho_Jeans_cgs*pow(dx_cell_levelmax_cgs, 3.0)
+M_Sink  = M_Sink/Msun
+
+print("rho_Jeans_cgs", "{:e}".format(rho_Jeans_cgs)   )
+print("R_Jeans_cgs=", "{:e}".format(R_Jeans_cgs)   )
+print("n_Jeans_cgs =", "{:e}".format(n_Jeans_cgs)   )
+print("M_Jeans=", "{:e}".format(M_Jeans), "Msun"   )
+print("M_Sink (J=", J, ") =", "{:e}".format(M_Sink), "Msun"   )
+print("R_gal_Kpc=", "{:e}".format(R_Jeans_cgs/Kpc)   )
 #R_J_cgs = 15.0*kB*T/(4.0*pi*G_cgs)
 
+rho_star_cgs = rho_Jeans_cgs/10.0
+M_star  = rho_star_cgs*pow(dx_cell_levelmax_cgs, 3.0)
+M_star  = M_star/Msun
+
+print("M_star (J=", J, ") =", "{:e}".format(M_star), "Msun"   )
+
+print('----------------Typical BH numbers-------------------------')
+M_seed  = 3.7e6 
+M_seed  = M_seed*Msun 
+rfrac    = 0.5  
+msq_rho_inv = (32.0/3.0) * (pi*pow(G_cgs, 3.0)/pow(c_cgs, 6.0))
+rho_bh_cgs =  1.0/(M_seed*M_seed*msq_rho_inv)
+n_bh_cgs   = rho_bh_cgs/mH
+Rs_cgs  = 2.0*G_cgs*M_seed/(c_cgs*c_cgs)
 
 
-n_sink_cgs  = 0.01
-rho_sink_cgs  = n_sink_cgs*mH
-V_cell_levelmax = dx_cell_levelmax*dx_cell_levelmax*dx_cell_levelmax
+print("Mseed : ", M_seed/Msun)
+print("Rs : ", Rs_cgs/AU_cgs)
+print("rho_bh_cgs : ", rho_bh_cgs)
+print("n_bh_cgs : ", n_bh_cgs)
 
-print("rho_crit_cgs  =", "{:e}".format(rho_crit_cgs)   )
-print("n_crit_cgs  =", "{:e}".format(n_crit_cgs)   )
 
-print("rho_sink_cgs  =", "{:e}".format(rho_sink_cgs)   )
-print("M_sink  =", "{:e}".format(M_sink), "Msun"   )
+#n_sink_cgs  = 0.01
+#rho_sink_cgs  = n_sink_cgs*mH
+
 
 #print("d_sink_cgs  =", "{:e}".format(d_sink_cgs)   )
 #print('V_cell at level ', levelmax, ' = ', "{:e}".format(V_cell_levelmax) , "h^-3 Mpc^3 " )
