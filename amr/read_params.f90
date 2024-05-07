@@ -107,14 +107,6 @@ subroutine read_params
   endif
 #endif
 
-#ifdef SINKTEST
-if(myid==1)then
-  write(*,*) "****************************************"
-  write(*,*) "Test for SINKSANITY"
-  write(*,*) "****************************************"
-endif
-#endif 
-
   !Write I/O group size information
   if(IOGROUPSIZE>0.or.IOGROUPSIZECONE>0.or.IOGROUPSIZEREP>0)write(*,*)' '
   if(IOGROUPSIZE>0) write(*,*)'IOGROUPSIZE=',IOGROUPSIZE

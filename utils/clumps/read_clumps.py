@@ -1,39 +1,59 @@
 import cfuncs
 
-simdir              = "/u/sraghu/sim/SHUB/b128/smbhstar"
-outnum              = 15
+'''
+simdir              = "/u/sraghu/sim/SHUB/b256/agnSN"
+#simdir              = "/u/sraghu/sim/SHUB/b256/turbstar"
+simtyp              = "star+SN"
+outnum              = 10
 halonum             = 1
-plotsinks           = True
-plotstars           = True
-plotcircle          = True
+plotsinks           = False
+plotstars           = False
+plotcircle          = True #fix this
 overwrite_densbin   = True
 overwrite_sink      = False
 overwrite_star      = False
-boxlen_comov        = 10
+fullbox             = False
+boxlen_comov        = 6.77
 dir                 = 'z'
-#cfuncs.plot_halodens(simdir, outnum, halonum, plotsinks, plotcircle, plotstars, overwrite_densbin, overwrite_sink, overwrite_star, boxlen_comov, dir)
+cfuncs.plot_halodens(simdir, simtyp,outnum, halonum, plotsinks, plotcircle, plotstars, overwrite_densbin, overwrite_sink, overwrite_star, boxlen_comov, dir, 'temp', fullbox)
+'''
 
+overwrite_sink = False
+overwrite_star = False
+plotsinks      = True
+boxlen_comov = 6.77
 
-plotsinkvsstar = False
-overwrite_halo = False
-cfuncs.sink_star_halo_mass(simdir, outnum, overwrite_sink, overwrite_star, overwrite_halo, plotsinkvsstar ,boxlen_comov)
+simdir_1="/ptmp/mpa/sraghu/smbhstar"
+simdir_2="/u/sraghu/sim/SHUB/b256/smbhSN"
+simdir_3="/ptmp/mpa/sraghu/agnstar"
+simdir_4="/u/sraghu/sim/SHUB/b256/agnSN"
+simdir_arr = [simdir_1, simdir_2, simdir_3, simdir_4]
+simtyp_arr = ["star+sink", "star+SN+sink", "star+sink+AGN", "star+SN+sink+AGN"]
+outnum_arr = [10, 10, 10, 10]
 
-#simdir_1="/u/sraghu/sim/SHUB/b128/star"
-#simdir_2="/u/sraghu/sim/SHUB/b128/smbh"
-#simdir_3="/u/sraghu/sim/SHUB/b128/smbhstar"
-#simdir_4="/u/sraghu/sim/SHUB/b128/smbhfeed"
+cfuncs.haloprops(simdir_arr, simtyp_arr, outnum_arr, 2000, boxlen_comov, overwrite_star, overwrite_sink, plotsinks)
+
+#plotsinkvsstar = False
+#overwrite_halo = False
+#cfuncs.sink_star_halo_mass(simdir, outnum, overwrite_sink, overwrite_star, overwrite_halo, plotsinkvsstar ,boxlen_comov)
 
 '''
-#compare total mass in sinks 
-simdir_arr = [simdir_2, simdir_3, simdir_4]
-simtyp_arr = ["sink_nostar", "sink_star", "sink_feed"]
+simdir_1="/u/sraghu/sim/SHUB/b256/smbhstar"
+simdir_2="/u/sraghu/sim/SHUB/b256/smbhSN"
+simdir_3="/u/sraghu/sim/SHUB/b256/agnstar"
+simdir_4="/u/sraghu/sim/SHUB/b256/agnSN"
+simdir_arr = [simdir_1, simdir_2, simdir_3, simdir_4]
+simtyp_arr = ["star+sink", "star+SN+sink", "star+sink+AGN", "star+sink+SN+AGN"]
+boxlen_comov        = 10
+
+sinkid_1   = cfuncs.give_longest_file(simdir_1)
 sinkid_2   = cfuncs.give_longest_file(simdir_2)
 sinkid_3   = cfuncs.give_longest_file(simdir_3)
 sinkid_4   = cfuncs.give_longest_file(simdir_4) 
-sinkid_arr = [sinkid_2, sinkid_3, sinkid_4]
-cfuncs.compare_sinkmasstot(simdir_arr, simtyp_arr, sinkid_arr) 
-'''
+sinkid_arr = [sinkid_1, sinkid_2,sinkid_3, sinkid_4]
 
+cfuncs.compare_sinktostarmasstot(simdir_arr, simtyp_arr, sinkid_arr,boxlen_comov) 
+'''
 
 '''
 #compare most massive sink mass

@@ -156,7 +156,7 @@ program read_sink
   write(346,'(I10,12(A1,ES20.10))')id(isink),',',sinkmass(isink),&
           ',',sinkpos(isink,1),',',sinkpos(isink,2),',',sinkpos(isink,3),&
           ',',sinkvel(isink,1),',',sinkvel(isink,2),',',sinkvel(isink,3),&
-          ',',t-birth(isink),',',dMsmbh(isink), ',' ,bhspin(isink,0), ',', bhspin(isink,1), ',', bhspin(isink,2) 
+          ',',t-birth(isink),',',dMsmbh(isink), ',' ,dMEd_coarse(isink), ',', bhspin(isink,1), ',', bhspin(isink,2) 
   end do   
   close(346)
 

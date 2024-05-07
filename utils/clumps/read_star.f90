@@ -1,26 +1,65 @@
-program read_sink
+program read_star
 
   implicit none
-
-  integer::ncpu,ncpu2,ndim, i, k, ipart, icpu,nstar, nsink,npart, npart2, npart_star   
-  integer:: ipos, ncpu_read,ndim2
-  real(KIND=8)::boxlen
-  real(KIND=8)::aexp,t,omega_m,omega_l,omega_b,omega_k,h0,scale_l,scale_t,scale_d,scale_m
+  integer::ncpu,ncpu2,ncpu_read,icpu
+  integer::ndim,ndim2
+  integer::npart,npart2,npart_actual,nstar
+  integer::ipos
+  integer::levelmin,levelmax,ilevel
+  
+  !friedman variables
+  integer::iii,n_frw  
+  real(KIND=8)::aexp,omega_m,omega_l,omega_b,omega_k,h0
+  real(KIND=8)::scale_l,scale_t,scale_d,scale_m
   real(KIND=8),dimension(:),allocatable::aexp_frw,hexp_frw,tau_frw,t_frw
-  real(KIND=8),dimension(:,:),allocatable::pos
-  real(KIND=8),dimension(:)  ,allocatable::m,mass, birth
-  integer,dimension(:)  ,allocatable::id
-  character(LEN=5)::nchar,ncharcpu
-  character(LEN=80)::ordering,format_grille
+
+  
+  real(KIND=8)::mtot
+
+  ! time 
+  real(KIND=8)::time,time_tot,time_simu,t
+  real(KIND=8)::age,birth_date
+  real(kind=8):: tbeg = 0.8 !Gyr
+
+  !domain variables 
+  real(KIND=8)::xmin=0,xmax=1,ymin=0,ymax=1,zmin=0,zmax=1
+  integer::imin,imax,jmin,jmax,kmin,kmax,lmin
+  integer::i,j,k
+  real(KIND=8)::deltax,boxlen
+  character(LEN=80)::ordering
+  integer::impi,ndom,bit_length,maxdom
+  integer,dimension(1:8)::idom,jdom,kdom,cpu_min,cpu_max
+  real(KIND=8),dimension(1:8)::bounding_min,bounding_max
+  real(KIND=8)::dkey,order_min,dmax
+  real(kind=8),dimension(:),allocatable::bound_key
+  logical,dimension(:),allocatable::cpu_read
+  integer,dimension(:),allocatable::cpu_list
+
+  !units
+  real(KIND=8) :: yr = 31536000.0
+  real(KIND=8) :: Myr, Gyr, Hubble0 
+  real(KIND=8) :: Msun = 1.9891000d33
+  real(KIND=8) :: Mpc  = 3.0856776d24 
+    
+  real(KIND=8),dimension(:),allocatable::m,birth,mass
+  integer,dimension(:),allocatable::id
+
+  !file I/O
+  character(LEN=5)::nchar,ncharcpu  
   character(LEN=128)::nomfich,repository,outfich
-  logical::ok
-  character(LEN=80)::GMGM
+  logical::ok,ok_part
+
+  logical::cosmo=.true.
+  logical::conformal_birth_time=.false.
+
   integer(1),dimension(:),allocatable:: family
   integer(1) :: fam_star
+  real(KIND=8),dimension(:,:),allocatable::pos, vel
 
+  Myr = yr*1e6
+  Gyr = yr*1e9
   fam_star=2
   call read_params
-
 
   !-----------------------------------------------
   ! Lecture du fichier particules au format RAMSES
@@ -34,130 +73,269 @@ program read_sink
      stop
   endif
 
-
   nomfich=TRIM(repository)//'/info_'//TRIM(nchar)//'.txt'
-  inquire(file=nomfich, exist=ok) ! verify input file
+  inquire(file=nomfich, exist=ok) ! verify input file 
   if ( .not. ok ) then
      print *,TRIM(nomfich)//' not found.'
      stop
   endif
   open(unit=10,file=nomfich,form='formatted',status='old')
-  read(10,'(A13,I11)')GMGM,ncpu
+  read(10,'("ncpu        =",I11)')ncpu
+  read(10,'("ndim        =",I11)')ndim
   read(10,*)
-  read(10,*)
-  !read(10,'(A13,I11)')GMGM,levelmin
-  read(10,*)
-  read(10,*)
+  read(10,'("levelmin    =",I11)')levelmin
+  read(10,'("levelmax    =",I11)')levelmax
   read(10,*)
   read(10,*)
   read(10,*)
 
-  read(10,'(A13,E23.15)')GMGM,boxlen
-  read(10,'(A13,E23.15)')GMGM,t
-  read(10,'(A13,E23.15)')GMGM,aexp
-  read(10,*)
-  read(10,*)
-  read(10,*)
-  read(10,*)
-  read(10,*)
-  read(10,'(A13,E23.15)')GMGM,scale_l
-  read(10,'(A13,E23.15)')GMGM,scale_d
-  read(10,'(A13,E23.15)')GMGM,scale_t
-  read(10,*)
-  read(10,'(A14,A80)')GMGM,ordering
-  read(10,*)
+  read(10,'("boxlen      =",E23.15)')boxlen
+  read(10,'("time        =",E23.15)')t
+  read(10,'("aexp        =",E23.15)')aexp
+  read(10,'("H0          =",E23.15)')h0
+  read(10,'("omega_m     =",E23.15)')omega_m
+  read(10,'("omega_l     =",E23.15)')omega_l
+  read(10,'("omega_k     =",E23.15)')omega_k
+  read(10,'("omega_b     =",E23.15)')omega_b
+  read(10,'("scale_l      =",E23.15)')scale_l
+  read(10,'("scale_d      =",E23.15)')scale_d
+  read(10,'("scale_t      =",E23.15)')scale_t
 
-  write(*,*) 'ncpu : ', ncpu
-  !write(*,*) 'levelmin : ', levelmin
-  write(*,*) 'boxlen : ', boxlen
-  write(*,*) 't : ', t
-  write(*,*) 'aexp : ', aexp
-  write(*,*) 'scale_l : ', scale_l
-  write(*,*) 'scale_d : ', scale_d
-  write(*,*) 'scale_t : ', scale_t
-  write(*,'(" ordering type=",A20)'),TRIM(ordering)
-  scale_m=scale_d*scale_l**3
+  scale_m = scale_d*scale_l*scale_l*scale_l
+  Hubble0 = h0*100000.0/3.08d24
   
-  ncpu_read = ncpu
+  read(10,*)
+  !write(*,*)boxlen,t,aexp,h0,omega_m,omega_l,omega_k,omega_b,scale_l,scale_d,scale_t,scale_m/Msun  
+  !write(*,*) "1/H0(Gyr) :", 1.0/Hubble0/Gyr 
+  if(aexp.eq.1.and.h0.eq.1)cosmo=.false.
+
+  !read(10,'("ordering type=",A80)'),ordering
+  !write(*,'(" ordering type=",A20)'),TRIM(ordering)
+  read(10,*)
+  allocate(cpu_list(1:ncpu))
+  if(TRIM(ordering).eq.'hilbert')then
+     allocate(bound_key(0:ncpu))
+     allocate(cpu_read(1:ncpu))
+     cpu_read=.false.
+     do impi=1,ncpu
+        read(10,'(I8,1X,E23.15,1X,E23.15)')i,bound_key(impi-1),bound_key(impi)
+     end do
+  endif
+  close(10)
+
+  !-----------------------
+  ! Cosmological model
+  !-----------------------
+  if(cosmo)then
+     ! Allocate look-up tables
+     n_frw=1000
+     allocate(aexp_frw(0:n_frw),hexp_frw(0:n_frw))
+     allocate(tau_frw(0:n_frw),t_frw(0:n_frw))
+     
+     ! Compute Friedman model look up table
+     !write(*,*)'Computing Friedman model'
+     call friedman(dble(omega_m),dble(omega_l),dble(omega_k), &
+          & 1.d-6,1.d-3,aexp_frw,hexp_frw,tau_frw,t_frw,n_frw,time_tot)
+     
+     ! Find neighboring expansion factors
+     i=1
+     do while(aexp_frw(i)>aexp.and.i<n_frw)
+        i=i+1
+     end do
+     ! Interploate time
+     time_simu=t_frw(i)*(aexp-aexp_frw(i-1))/(aexp_frw(i)-aexp_frw(i-1))+ &
+          & t_frw(i-1)*(aexp-aexp_frw(i))/(aexp_frw(i-1)-aexp_frw(i))
+     !write(*,*)'Time simu=',(time_tot+time_simu)/Hubble0/Gyr
+     !write(*,*)'Time lookback=',(time_simu)/Hubble0/Gyr
+     !write(*,*)'Hubble time(time since aexp= 0.001 ) =',(time_tot)/Hubble0/Gyr
+  else
+     time_simu=t
+     !write(*,*)'Time simu=',time_simu*scale_t/Gyr
+  endif
+
+
+  !-----------------------
+  ! Get cpu list
+  !-----------------------
+  if(TRIM(ordering).eq.'hilbert')then
+
+     dmax=max(xmax-xmin,ymax-ymin,zmax-zmin)
+     do ilevel=1,levelmax
+        deltax=0.5d0**ilevel
+        if(deltax.lt.dmax)exit
+     end do
+     lmin=ilevel
+     bit_length=lmin-1
+     maxdom=2**bit_length
+     imin=0; imax=0; jmin=0; jmax=0; kmin=0; kmax=0
+     if(bit_length>0)then
+        imin=int(xmin*dble(maxdom))
+        imax=imin+1
+        jmin=int(ymin*dble(maxdom))
+        jmax=jmin+1
+        kmin=int(zmin*dble(maxdom))
+        kmax=kmin+1
+     endif
+     
+     dkey=(dble(2**(levelmax+1)/dble(maxdom)))**ndim
+     ndom=1
+     if(bit_length>0)ndom=8
+     idom(1)=imin; idom(2)=imax
+     idom(3)=imin; idom(4)=imax
+     idom(5)=imin; idom(6)=imax
+     idom(7)=imin; idom(8)=imax
+     jdom(1)=jmin; jdom(2)=jmin
+     jdom(3)=jmax; jdom(4)=jmax
+     jdom(5)=jmin; jdom(6)=jmin
+     jdom(7)=jmax; jdom(8)=jmax
+     kdom(1)=kmin; kdom(2)=kmin
+     kdom(3)=kmin; kdom(4)=kmin
+     kdom(5)=kmax; kdom(6)=kmax
+     kdom(7)=kmax; kdom(8)=kmax
+     
+     do i=1,ndom
+        if(bit_length>0)then
+           call hilbert3d(idom(i),jdom(i),kdom(i),order_min,bit_length,1)
+        else
+           order_min=0.0d0
+        endif
+        bounding_min(i)=(order_min)*dkey
+        bounding_max(i)=(order_min+1.0D0)*dkey
+     end do
+     cpu_min=0; cpu_max=0
+     do impi=1,ncpu
+        do i=1,ndom
+           if (   bound_key(impi-1).le.bounding_min(i).and.&
+                & bound_key(impi  ).gt.bounding_min(i))then
+              cpu_min(i)=impi
+           endif
+           if (   bound_key(impi-1).lt.bounding_max(i).and.&
+                & bound_key(impi  ).ge.bounding_max(i))then
+              cpu_max(i)=impi
+           endif
+        end do
+     end do     
+     ncpu_read=0
+     do i=1,ndom
+        do j=cpu_min(i),cpu_max(i)
+           if(.not. cpu_read(j))then
+              ncpu_read=ncpu_read+1
+              cpu_list(ncpu_read)=j
+              cpu_read(j)=.true.
+           endif
+        enddo
+     enddo
+  else
+     ncpu_read=ncpu
+     do j=1,ncpu
+        cpu_list(j)=j
+     end do
+  end  if
+
   npart=0
   do k=1,ncpu_read
-     icpu=k
+     icpu=cpu_list(k)
      call title(icpu,ncharcpu)
      nomfich=TRIM(repository)//'/part_'//TRIM(nchar)//'.out'//TRIM(ncharcpu)
      open(unit=1,file=nomfich,status='old',form='unformatted')
      read(1)ncpu2
-     read(1)ndim
+     read(1)ndim2
      read(1)npart2
      read(1)
      read(1)nstar
-     read(1)
-     read(1)
-     read(1)nsink
      close(1)
      npart=npart+npart2
   end do
-  write(*,*)'Found ',npart,' particles.'
+  !write(*,*)'Found ',npart,' particles.'
   write(*,*)'Found ',nstar,' star particles.'
-  write(*,*)'Found ',nsink,' sink particles.'
-
-  write(*,*) "writing :", outfich  
+  !write(*,*) "writing :", outfich  
   OPEN(unit=346, file=TRIM(outfich), form='formatted', status="unknown", position="append", action="write") 
 
-  npart_star=0
-
+  npart_actual=0
+  mtot=0.0d0
   do k=1,ncpu_read
-    icpu=k
-    call title(icpu,ncharcpu)
-    nomfich=TRIM(repository)//'/part_'//TRIM(nchar)//'.out'//TRIM(ncharcpu)
-    open(unit=1,file=nomfich,status='old',form='unformatted')
-    read(1)ncpu2
-    read(1)ndim2
-    read(1)npart2
-    read(1)
-    read(1)
-    read(1)
-    read(1)
-    read(1)
-    allocate(m(1:npart2))
-    allocate(mass(1:npart2))
-    allocate(birth(1:npart2))
-    allocate(id(1:npart2))
-    allocate(family(1:npart2))
-    allocate(pos(1:npart2,1:ndim2))
-    ! Read position
-    do i=1,ndim
-      read(1)m
-      pos(1:npart2,i)=m/boxlen
-    end do
-    ! Skip velocity
-    do i=1,ndim
-      read(1)m
-    end do
-    ! Read mass
-    read(1)mass
-    read(1)id
-    read(1) ! Skip level
-    read(1)  family
-    read(1) ! Skip tag
-    read(1)birth
-    close(1)
-    do ipart=1,npart2
-      if(birth(ipart).ne.0.0d0 .and. family(ipart) .eq. fam_star) then 
-        npart_star = npart_star + 1
-        write(346,'(I10,12(A1,ES20.10))')id(ipart),',',mass(ipart),&
-          ',',pos(ipart,1),',',pos(ipart,2),',',pos(ipart,3),&
-          ',',t-birth(ipart)
-      endif   
-    end do   
-    deallocate(mass,m)
-    deallocate(birth,id, family,pos)
+     icpu=cpu_list(k)
+     call title(icpu,ncharcpu)
+     nomfich=TRIM(repository)//'/part_'//TRIM(nchar)//'.out'//TRIM(ncharcpu)
+     open(unit=1,file=nomfich,status='old',form='unformatted')
+     read(1)ncpu2
+     read(1)ndim2
+     read(1)npart2
+     read(1)
+     read(1)
+     read(1)
+     read(1)
+     read(1)
+     allocate(m(1:npart2))
+     allocate(mass(1:npart2))
+     allocate(birth(1:npart2))
+     allocate(id(1:npart2))
+     allocate(family(1:npart2))
+     allocate(pos(1:npart2,1:ndim2))
+     allocate(vel(1:npart2,1:ndim2))
+     ! Read position
+     do i=1,ndim
+        read(1)m
+        pos(1:npart2,i)=m/boxlen
+     end do
+     ! Skip velocity
+     do i=1,ndim
+        read(1)m
+        vel(1:npart2,i)=m
+     end do
+     ! Read mass
+     read(1)mass
+     read(1)id
+     read(1) ! Skip level
+     read(1) family
+     read(1) ! Skip tag
+     read(1)birth
+     close(1)
+     do i=1,npart2
+        !write(*,*)x(i,1),x(i,2),x(i,3) 
+        ok_part=(pos(i,1)>=xmin.and.pos(i,1)<=xmax.and. &
+             &   pos(i,2)>=ymin.and.pos(i,2)<=ymax.and. &
+             &   pos(i,3)>=zmin.and.pos(i,3)<=zmax)
+        ok_part=ok_part.and.(birth(i).ne.0.0d0).and.family(i).eq.fam_star
+        
+        if(ok_part)then
+           if(cosmo .and. .not. conformal_birth_time)then
+              iii=1
+              do while(tau_frw(iii)>birth(i).and.iii<n_frw)
+                 iii=iii+1
+              end do
+              ! Interploate time
+              time=t_frw(iii)*(birth(i)-tau_frw(iii-1))/(tau_frw(iii)-tau_frw(iii-1))+ &
+                   & t_frw(iii-1)*(birth(i)-tau_frw(iii))/(tau_frw(iii-1)-tau_frw(iii))
+              age=(time_simu-time)/Hubble0/Myr
+              birth_date=(time_tot+time)/Hubble0/Myr
+           else
+              age=(time_simu-birth(i))*scale_t/Myr
+              birth_date=birth(i)*scale_t/Myr     
+           endif
+           
+           npart_actual=npart_actual+1
+           mtot=mtot+mass(i)
+          !write(*,*) pos(i,1), pos(i,3), pos(i,3), mass(i)
+          
+          write(346,'(I10,12(A1,ES20.10))')id(i),',',mass(i),&
+          ',',pos(i,1),',',pos(i,2),',',pos(i,3),&
+          ',',vel(i,1),',',vel(i,2),',',vel(i,3),&
+          ',',age
+
+        end if
+
+     end do
+     deallocate(pos,vel)
+     deallocate(birth,id,m,mass)
+     deallocate(family)
   end do
   close(346)
-  write(*,*)'npart_star=',npart_star
-  if(npart_star .ne nstar ) then 
-    write(*,*) "Incorrect number of stars"
-  endif 
-  contains
+  !write(*,*)'Total mass=',mtot
+  write(*,*)'nstar tot=',npart_actual, nstar
+  !write(*,*)'nstar tot=',npart_actual
+  
+contains
 
   subroutine read_params
 
@@ -170,9 +348,18 @@ program read_sink
       LOGICAL       :: bad, ok
       
       n = iargc()
-      if (n < 2) then
-         print *, 'usage: part2birth  -inp  input_dir'
-         print *, 'ex: part2birth -inp output_00001'
+      if (n < 4) then
+         print *, 'usage: part2sfr  -inp  input_dir'
+         print *, '                 -out  output_file'
+         print *, '                 [-xmi xmin] '
+         print *, '                 [-xma xmax] '
+         print *, '                 [-ymi ymin] '
+         print *, '                 [-yma ymax] '
+         print *, '                 [-zmi zmin] '
+         print *, '                 [-zma zmax] '
+         print *, '                 [-nx  nx  ] '
+         print *, 'ex: part2map -inp output_00001 -out map.dat'// &
+              &   ' -dir z -xmi 0.1 -xma 0.7'
          stop
       end if
 
@@ -188,6 +375,18 @@ program read_sink
             repository = trim(arg)
          case ('-out')
             outfich = trim(arg)
+         case ('-xmi')
+            read (arg,*) xmin
+         case ('-xma')
+            read (arg,*) xmax
+         case ('-ymi')
+            read (arg,*) ymin
+         case ('-yma')
+            read (arg,*) ymax
+         case ('-zmi')
+            read (arg,*) zmin
+         case ('-zma')
+            read (arg,*) zmax
          case default
             print '("unknown option ",a2," ignored")', opt
          end select
@@ -197,7 +396,7 @@ program read_sink
 
     end subroutine read_params
 
-  end program read_sink
+  end program read_star
 
 !=======================================================================
 subroutine title(n,nchar)
@@ -324,6 +523,20 @@ end subroutine hilbert3d
 !================================================================
 !================================================================
 !================================================================
+!     call friedman(dble(omega_m),dble(omega_l),dble(omega_k), &
+!          & 1.d-6,1.d-3,aexp_frw,hexp_frw,tau_frw,t_frw,n_frw,time_tot)
+! O_mat_0  = omega_m
+! O_vac_0  = omega_l
+! O_k_0    = omega_k
+! alpha    = 1.d-6
+! axp_min  = 1.d-3
+! axp_out  = aexp_frw
+! hexp_out = hexp_frw
+! tau_out  = tau_frw
+! t_out    = t_frw
+! ntable   = n_frw
+! age_tot  = time_tot
+
 subroutine friedman(O_mat_0,O_vac_0,O_k_0,alpha,axp_min, &
      & axp_out,hexp_out,tau_out,t_out,ntable,age_tot)
 
@@ -379,8 +592,8 @@ subroutine friedman(O_mat_0,O_vac_0,O_k_0,alpha,axp_min, &
   end do
 
   age_tot=-t
-  write(*,666)-t
-  666 format(' Age of the Universe (in unit of 1/H0)=',1pe10.3)
+  !write(*,666)-t
+  !666 format(' Age of the Universe (in unit of 1/H0)=',1pe10.3)
 
   nskip=nstep/ntable
   
@@ -443,3 +656,7 @@ function dadt(axp_t,O_mat_0,O_vac_0,O_k_0)
   dadt = sqrt(dadt)
   return
 end function dadt
+
+
+
+

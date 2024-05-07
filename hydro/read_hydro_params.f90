@@ -576,6 +576,8 @@ subroutine read_hydro_params(nml_ok)
      jeans_refine(i)=-1
   end do
 
+
+
   !-----------------------------------
   ! Sort out passive variable indices
   !-----------------------------------

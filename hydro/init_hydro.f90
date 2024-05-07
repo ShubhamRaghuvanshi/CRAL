@@ -31,6 +31,16 @@ subroutine init_hydro
   allocate(uold(1:ncell,1:nvar))
   allocate(unew(1:ncell,1:nvar))
   uold=0.0d0; unew=0.0d0
+
+  !shubham
+  !if(star) then 
+  !  allocate(star_formation_rate(1:ncell))
+  !  allocate(star_formation_efficiency(1:ncell))
+  !  star_formation_rate=0.0d0
+  !  star_formation_efficiency=0.0d0
+  !endif 
+  !shubham 
+
   !tracer 
 #ifdef MC_tracer
   if(MC_tracer) then

@@ -2905,14 +2905,15 @@ subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,nSN,mSN,pSN,mZSN,nphSN,mchS
               boost_geen_ad = (psn_tr / p_hydro)**(1d0/expE_SN_boost)
               boost_geen_ad = max(boost_geen_ad-1d0,0.0)
            endif
-
-           chi_tr   = psn_tr**2d0 / (2d0 * num_sn**2d0 * (E_SNII/msun2g/km2cm**2d0) * M_SN_var * f_ESN)
+            chi_tr   = psn_tr**2d0 / (2d0 * num_sn*(1d51/msun2g/km2cm**2d0) * M_SN_var * f_ESN) 
+           !chi_tr   = psn_tr**2d0 / (2d0 * num_sn**2d0 * (E_SNII/msun2g/km2cm**2d0) * M_SN_var * f_ESN)
            !          (Msun*km/s)^2                 (Msun *km2/s2)              (Msun)
            f_w_crit = max(chi_tr-1d0, 0d0)
 
            !f_w_crit = (A_SN/1d4)**2d0/(f_ESN*M_SNII)*num_sn**((expE_SN-1d0)*2d0)*nH_nei**(expN_SN*2d0)*Zdepen - 1d0
            !f_w_crit = max(0d0,f_w_crit)
-           vload_rad = dsqrt(2d0*f_ESN*E_SNII*(1d0+f_w_crit)/(M_SN_var*msun2g))/scale_v/(1d0+f_w_cell)/f_LOAD/f_PCAN
+            vload_rad = dsqrt(2d0*f_ESN*nSN(i)*E_SNII*(1d0+f_w_crit)/(M_SN_var*msun2g))/scale_v/(1d0+f_w_cell)/f_LOAD/f_PCAN
+           !vload_rad = dsqrt(2d0*f_ESN*E_SNII*(1d0+f_w_crit)/(M_SN_var*msun2g))/scale_v/(1d0+f_w_cell)/f_LOAD/f_PCAN
            if(f_w_cell.ge.f_w_crit)then ! radiative phase
               ! ptot = sqrt(2*chi_tr*Mejtot*(fe*Esntot))
               ! vload = ptot/(chi*Mejtot) = sqrt(2*chi_tr*fe*Esntot/Mejtot)/chi = sqrt(2*chi_tr*fe*Esn/Mej)/chi
@@ -2922,7 +2923,8 @@ subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,nSN,mSN,pSN,mZSN,nphSN,mchS
               ! ptot = sqrt(2*chi*Mejtot*(fe*Esntot))
               ! vload = ptot/(chi*Mejtot) = sqrt(2*fe*Esntot/chi/Mejtot) = sqrt(2*fe*Esn/chi/Mej)
               f_esn2 = 1d0-(1d0-f_ESN)*f_w_cell/f_w_crit ! to smoothly correct the adibatic to the radiative phase
-              vload = dsqrt(2d0*f_esn2*E_SNII/(1d0+f_w_cell)/(M_SN_var*msun2g))/scale_v/f_LOAD
+               vload = dsqrt(2d0*f_esn2*nSN(i)*E_SNII/(1d0+f_w_cell)/(M_SN_var*msun2g))/scale_v/f_LOAD
+              !vload = dsqrt(2d0*f_esn2*E_SNII/(1d0+f_w_cell)/(M_SN_var*msun2g))/scale_v/f_LOAD
               if(mechanical_geen) then
                  !f_wrt_snow = (f_esn2 - f_ESN)/(1d0-f_ESN)
                  f_wrt_snow = 2d0-2d0/(1d0+exp(-f_w_cell/f_w_crit/0.3)) ! 0.3 is obtained by calibrating
@@ -3220,7 +3222,7 @@ subroutine mech_fine_mpi(ilevel)
   real(dp)::dx,dx_loc,scale,vol_loc
   real(dp)::mloadSN_i,zloadSN_i,ploadSN_i(1:3),mSN_i,xSN_i(1:3),fload_i
   real(dp)::f_esn2,d_nei,Z_nei,Z_neisol,f_w_cell,f_w_crit,nH_nei
-  real(dp)::num_sn,vload,Zdepen=1d0,vol_nei,dm_ejecta
+  real(dp)::num_sn,vload,Zdepen=1d0,vol_nei,dm_ejecta, nSN_i
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(dp)::scale_msun,msun2g=2d33,scale_erg, pvar(1:nvarMHD),etot0
   real(dp)::skip_loc(1:3),d,u,v,w,ekk,emag,d0,u0,v0,w0,eth0,ekk0,Tk0,T2min!,ekk_ej
@@ -3419,11 +3421,12 @@ subroutine mech_fine_mpi(ilevel)
      mloadSN_i  = SNrecv(5,i)
      fload_i    = SNrecv(9,i)
      dm_ejecta  = f_LOAD*mSN_i/dble(nSNnei)
-     num_sn     = SNrecv(11,i) * (E_SNII/1d51) ! doesn't have to be an integer
+     !num_sn     = SNrecv(11,i) * (E_SNII/1d51) ! doesn't have to be an integer
+     nSN_i     = SNrecv(11,i) ! doesn't have to be an integer
      ek_solid(i,:) = SNrecv(10,i)/dble(nSNnei) ! kinetic energy of the gas mass entrained from the host cell + SN
      if(metal) ZloadSN_i = SNrecv(12,i)/SNrecv(5,i)
      if(mechanical_geen.and.rt) rSt_i = SNrecv(13,i) ! Stromgren sphere in pc 
-
+     num_sn = nSN_i * (E_SNII/1d51) 
      M_SN_var = mSN_i*scale_msun/num_sn
 
      do j=1,nSNnei
@@ -3465,20 +3468,23 @@ subroutine mech_fine_mpi(ilevel)
               boost_geen_ad = (psn_tr / p_hydro)**(1d0/expE_SN_boost)
               boost_geen_ad = max(boost_geen_ad-1d0,0.0)
            endif
-           chi_tr   = psn_tr**2d0 / (2d0 * num_sn**2d0 * (E_SNII/msun2g/km2cm**2d0) * M_SN_var * f_ESN)
+           chi_tr   = psn_tr**2d0 / (2d0 * num_sn*(1d51/msun2g/km2cm**2d0) * M_SN_var * f_ESN)
+           !chi_tr   = psn_tr**2d0 / (2d0 * num_sn**2d0 * (E_SNII/msun2g/km2cm**2d0) * M_SN_var * f_ESN)
            !          (Msun*km/s)^2                 (Msun *km2/s2)              (Msun)
            f_w_crit = max(chi_tr-1d0, 0d0)
  
            !f_w_crit = (A_SN/1d4)**2d0/(f_ESN*M_SNII)*num_sn**((expE_SN-1d0)*2d0)*nH_nei**(expN_SN*2d0)*Zdepen - 1d0
            !f_w_crit = max(0d0,f_w_crit)
 
-           vload_rad = dsqrt(2d0*f_ESN*E_SNII*(1d0+f_w_crit)/(M_SN_var*msun2g))/(1d0+f_w_cell)/scale_v/f_LOAD/f_PCAN
+            vload_rad = dsqrt(2d0*f_ESN*nSN_i*E_SNII*(1d0+f_w_crit)/(M_SN_var*msun2g))/(1d0+f_w_cell)/scale_v/f_LOAD/f_PCAN   
+           !vload_rad = dsqrt(2d0*f_ESN*E_SNII*(1d0+f_w_crit)/(M_SN_var*msun2g))/(1d0+f_w_cell)/scale_v/f_LOAD/f_PCAN
            if(f_w_cell.ge.f_w_crit)then ! radiative phase
               vload = vload_rad
               snowplough(i,j)=.true.
            else ! adiabatic phase
               f_esn2 = 1d0-(1d0-f_ESN)*f_w_cell/f_w_crit
-              vload = dsqrt(2d0*f_esn2*E_SNII/(1d0+f_w_cell)/(M_SN_var*msun2g))/scale_v/f_LOAD
+              vload = dsqrt(2d0*f_esn2*nSN_i*E_SNII/(1d0+f_w_cell)/(M_SN_var*msun2g))/scale_v/f_LOAD
+              !vload = dsqrt(2d0*f_esn2*E_SNII/(1d0+f_w_cell)/(M_SN_var*msun2g))/scale_v/f_LOAD
               if(mechanical_geen) then
                  f_wrt_snow = 2d0-2d0/(1d0+exp(-f_w_cell/f_w_crit/0.30))
                  boost_geen_ad = boost_geen_ad * f_wrt_snow

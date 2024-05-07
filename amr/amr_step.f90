@@ -374,7 +374,6 @@ recursive subroutine amr_step(ilevel,icount)
   end if
 
   ! Set unew equal to uold
-  !******************** Conflicting definition of subroutine set_unew
   call timer('hydro - set unew','start')
   if(hydro)call set_unew(ilevel)
 

@@ -123,6 +123,23 @@ subroutine backup_hydro(filename, filename_desc)
               end do
               field_name = 'pressure'
               call generic_dump(field_name, info_var_count, xdp, unit_out, dump_info_flag, unit_info)
+
+              !shubham 
+              !if(star) then 
+              !  do i = 1, ncache
+              !    xdp(i) = star_formation_rate(ind_grid(i)+iskip)
+              !  end do 
+              !  field_name = 'star_formation_rate'
+              !  call generic_dump(field_name, info_var_count, xdp, unit_out, dump_info_flag, unit_info)
+
+              !  do i = 1, ncache
+              !    xdp(i) = star_formation_efficiency(ind_grid(i)+iskip)
+              !  end do 
+              !  field_name = 'star_formation_efficiency'
+              !  call generic_dump(field_name, info_var_count, xdp, unit_out, dump_info_flag, unit_info)
+              !endif 
+              !shubham 
+
 #if NVAR > NDIM+2+NENER
               ! Write passive scalars
               do ivar = ndim+3+nener, nvar

@@ -2,6 +2,9 @@ module hydro_commons
   use amr_parameters
   use hydro_parameters
   real(udp),allocatable,dimension(:,:)::uold,unew ! State vector and its update
+  !shubham
+  !real(udp),allocatable,dimension(:)::star_formation_rate,star_formation_efficiency 
+  !shubham 
   real(udp),allocatable,dimension(:)::pstarold,pstarnew ! Stellar momentum and its update
   real(udp),allocatable,dimension(:)::divu, enew ! Non conservative variables
   real(dp)::mass_tot=0,mass_tot_0=0

@@ -46,7 +46,7 @@ program amr2map
   character(LEN=80)::ordering
   character(LEN=80)::GMGM
   character(LEN=128)::nomfich,repository,outfich,filetype='bin'
-  logical::ok,ok_part,ok_cell,do_max
+  logical::ok,ok_part,ok_cell,do_max, star=.true.
   real(kind=8),dimension(:),allocatable::bound_key
   logical,dimension(:),allocatable::cpu_read
   integer,dimension(:),allocatable::cpu_list
@@ -349,6 +349,11 @@ program amr2map
      read(11)
      read(11)
 
+     if(star) then 
+      !write(*,*) "STAR IS ENABLED", k 
+      !nvarh = nvarh + 2  
+     endif  
+
      ! Loop over levels
      do ilevel=1,lmax
 
@@ -476,42 +481,54 @@ program amr2map
                  else
                     map = var(:,ind,5)
                  endif
-              case (6) ! Passive scalar
+                case (6) ! SFR
+                if(do_max)then
+                  map = var(:,ind,6)                    
+                else
+                  map = var(:,ind,6)
+                endif
+                case (7) ! SFE
+                  if(do_max)then
+                    map = var(:,ind,7)                    
+                  else
+                    map = var(:,ind,7)
+                  endif    
+              case (8) ! Passive scalar
                  if(do_max)then
                     map = var(:,ind,6)
                  else
                     map = var(:,ind,6)*var(:,ind,1)
                  endif
                  metmax=max(metmax,maxval(var(:,ind,6)))
-              case (7)
+              case (9)
                  if(do_max)then
                     map = var(:,ind,7)
                  else
                     map = var(:,ind,7)*var(:,ind,1)
                  endif
                  metmax=max(metmax,maxval(var(:,ind,7)))
-              case (8)
+              case (10)
                  if(do_max)then
                     map = (1d0-var(:,ind,8)-var(:,ind,9))
                  else
                     map = (1d0-var(:,ind,8)-var(:,ind,9))*var(:,ind,1)
                  endif
                  metmax=max(metmax,maxval(var(:,ind,7)))
-              case (9)
+              case (11)
                  if(do_max)then
                     map = var(:,ind,9)
                  else
                     map = var(:,ind,9)*var(:,ind,1)
                  endif
                  metmax=max(metmax,maxval(var(:,ind,7)))
-              case (10)
+              case (12)
                  if(do_max)then
                     map = var(:,ind,10)
                  else
                     map = var(:,ind,10)*var(:,ind,1)
                  endif
                  metmax=max(metmax,maxval(var(:,ind,7)))
-              case (11)
+              case (13)
                  if(do_max)then
                     map = var(:,ind,11)
                  else

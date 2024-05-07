@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 from halo_mass_function import *
 from sfr_spectrum import * 
 from PIL import Image, ImageDraw, ImageFont
+from matplotlib.ticker import FuncFormatter
 
 # HOP(HaloFinderOverDensity
 finder_kwargs_hop = {
@@ -35,23 +36,18 @@ def create_halo_catalog(simdir, outnum, MethId, overwrite) :
   outdir = simdir+'/output_' + outnum_char
   halocatalog_file = outdir + '/info_'+ outnum_char + '/info_' + outnum_char +'.0.h5'
 
-  if(overwrite) :
-    command = f'rm {sfr_file}'
-    print("eceuting", command)
-    os.system(command)   
-
-  if( not os.path.exists(halocatalog_file) ) :
+  if( not os.path.exists(halocatalog_file) or overwrite) :
     ds = yt.load(outdir)
     halo_catalog = HaloCatalog(data_ds=ds, finder_method=FinderMethods[MethId], finder_kwargs=FinderKwargs[MethId], output_dir = outdir)
     halo_catalog.create()
   else :
     print("already exists :", halocatalog_file)
 
-log_M_min = 9
-log_M_max = 13
+log_M_min = math.log10(5*10**7)
+log_M_max = 10
 delta_log_M = 0.1
 label_arr = ["PS", "JN", "ST", "WR", "TK" ]
-cbar = ['r', 'g', 'b', 'k']
+cbar = ['m', 'r', 'g', 'b', 'y', 'm', 'c', 'k']
 mbar = ["o", "^", "s", "h", "D" ]
 
 # simply plot one hmf
@@ -114,19 +110,19 @@ def plot_hmf(simdir, outnum, fit_func):
   plt.savefig("hmf.png")
   
 # compare hmf from with same outnum at same redshift
-def compare_hmf(simdir_arr, simname_arr ,outnum ,fitfunc_arr): 
-
-  outnum_char      = str(outnum).zfill(5)
+def compare_hmf(simdir_arr, simname_arr ,outnum_arr,fitfunc_arr): 
 
   plt.xscale('log')
   plt.yscale('log')
-  plt.xlabel("Halo Mass (Msun)")
+  plt.xlabel("Halo Mass [Msun]")
   plt.ylabel("Number of Halos")
   iout=0
   for simdir in simdir_arr :
-
+    outnum           = outnum_arr[iout]
+    outnum_char      = str(outnum).zfill(5)
     outdir           = simdir+'/output_' + outnum_char
     halocatalog_file = outdir + '/info_'+ outnum_char + '/info_' + outnum_char +'.0.h5'
+    print("Analyzing : ", halocatalog_file)
 
     ds               = yt.load(halocatalog_file)
     Z                = ds.current_redshift
@@ -135,12 +131,14 @@ def compare_hmf(simdir_arr, simname_arr ,outnum ,fitfunc_arr):
     HMass            = np.array( ad["halos", "particle_mass"])
     halo_masses      = []
 
+    
+    print("z :", f"{Z:.2f}")
     if (iout == 0 ):
-      title = "DM HMF" + f' [Z={Z:.2f}]'
+      title = "DM Halo Mass function at" + f' z={Z:.2f}'
       plt.title(title)
 
     for ihalo in range (0,len(NumPart)):
-      if( NumPart[ihalo] > 60  ):
+      if( NumPart[ihalo] > 10  ):
         halo_masses.append(HMass[ihalo])   
 
     Bins        = 10**np.arange(log_M_min, log_M_max + delta_log_M, delta_log_M)
@@ -150,6 +148,7 @@ def compare_hmf(simdir_arr, simname_arr ,outnum ,fitfunc_arr):
     dn_dlogm    = hist
     err         = np.sqrt(hist)  
     labl        = simname_arr[iout]
+    print("label :", labl)
     plt.errorbar(bin_centers, dn_dlogm, yerr=err, fmt=mbar[iout], color=cbar[iout],capsize=3, label=labl)
     iout = iout + 1
 
@@ -163,8 +162,9 @@ def compare_hmf(simdir_arr, simname_arr ,outnum ,fitfunc_arr):
     m_anal = hmf.masses_analytic[:-1]
     anal_label = label_arr[fit_func -1]
     plt.plot(m_anal, n_anal, color=cbar[ifunc],label=anal_label)
-    plt.legend()
     ifunc = ifunc + 1
+ 
+  plt.legend()
   plt.tight_layout()  
   imgname="comp_hmf.png"
   print("Saving : ", imgname)
@@ -189,11 +189,12 @@ def write_starfile(simdir, outnum, overwrite):
     mass       = ad[("star", "particle_mass")].in_units('Msun')
     age        = ad[("star", "age")].in_units('Myr')
     ct         = ad[("star", "particle_birth_time")]
+    #Z        = ds.current_redshift
 
-    threshold  = ds.quan(0.1, "Myr")
+    threshold  = ds.quan(10.0, "Myr")
     mass_old   = mass[age > threshold]
     ct_old     = ct[age > threshold]
-    sp         = ds.sphere("c", (1000.0, "Mpc"))
+    sp         = ds.all_data()
 
     sfr  = StarFormationRate(ds, star_mass=mass_old, star_creation_time=ct_old, volume=sp.volume())
     #sfr = StarFormationRate(ds, star_mass=mass_old)
@@ -218,53 +219,85 @@ def read_star_prop(simdir, outnum, propnum):
         cmass_arr.append(cmass) 
   return cmass_arr
 
-# compare hmf from with same outnum at same redshift
-def compare_sfr(simdir_arr, simname_arr ,outnum ): 
 
-  outnum_char      = str(outnum).zfill(5)
+# compare hmf from with same outnum at same redshift
+def compare_sfr(simdir_arr, simname_arr ,outnum_arr, plotanal, plotdata ): 
 
   #plt.xscale('log')
-  plt.yscale('log')
-  plt.xlabel("Redshift(Z)")
-  plt.ylabel(r"SFR $M_\odot$/yr/Mpcc ")
+  
+  fig, ax1 = plt.subplots()
+  ax1.set_yscale('log')
+  #ax1.set_xscale('log')
+  ax1.set_xlabel("Redshift(z)")
+  ax1.set_ylabel(r"SFR  [$M_\odot$/yr/Mpcc] ")
   
   mass_thres = 0.0 
   tage_thres = 0.0
   iout=0
+  nout = len(simdir_arr)
   middlename=''
   for simdir in simdir_arr :
+    outnum      = outnum_arr[iout]  
+    outnum_char      = str(outnum).zfill(5)
     outdir      = simdir+'/output_' + outnum_char
     sfr_file    = outdir + '/SFR_'+ outnum_char +'.out'
+    
     Redshift    = []
     SFR         = []
-    
+    tuniv       = []  
+    mstar       = []
+
     with open(sfr_file, 'r') as file:
       numline     = 0
       for line in file:
         numline = numline + 1
         if(numline > 1):
           tage = float(line.split()[0]) 
-          mass = float(line.split()[5]) 
-          if(mass > mass_thres and tage > tage_thres):
+          z     = float(line.split()[2])
+          mass = float(line.split()[5])
+          if(tage > tage_thres and z > 0.0 and mass>0): 
             sfrcc = float(line.split()[4])
-            z     = float(line.split()[2])
+            aexp  =  1.0/(1.0+z)
             Redshift.append(z)
             SFR.append(sfrcc)
-    plt.plot(Redshift, SFR, linestyle="-"  ,color=cbar[iout], label=simname_arr[iout])  
+            tuniv.append(aexp*13.6)
+            mstar.append(mass)
+            print(13.6/(1.0+z))
+    ax1.plot(Redshift, SFR, linestyle="-"  ,color=cbar[iout], label=simname_arr[iout])  
+    #ax2 = ax1.secondary_xaxis('top', functions=(lambda x: 13.6*x/(1.0+x), lambda x: x/(13.6-x ) ))
     
+    if(plotanal and iout == nout-1) :
+      Nanal = len(Redshift)
+      Z_anal   =   []
+      SFR_anal =   []
+      for i in range(0, Nanal) :
+        z   = Redshift[i]
+        sfr = 0.015 * (1 + z)**2.7 / (1 + ((1+z)/2.9)**5.6)
+        SFR_anal.append(sfr)
+      ax1.plot(Redshift, SFR_anal, linestyle="-"  ,color='k', label="Madau, Dickinson")
+
     middlename = middlename + "_" + simname_arr[iout]
     iout = iout + 1    
 
-  Nanal = len(Redshift)
-  Z_anal   =   []
-  SFR_anal =   []
+  if(plotdata) :
+    z_arr     = [8   ,  9   , 10.5 , 12   , 13.25, 16]
+    logsfrd   = [-2.3, -2.61, -2.75, -3.23, -3.53, -3.59]
 
-  for i in range(0, Nanal) :
-    z   = Redshift[i]
-    sfr = 0.015 * (1 + z)**2.7 / (1 + ((1+z)/2.9)**5.6)
-    SFR_anal.append(sfr)
-  
-  plt.plot(Redshift, SFR_anal, linestyle="-"  ,color='k', label="Madau, Dickinson")
+    err_p = [0, 0.18, 0, 0.29, 0, 0.33]
+    err_m = [0, 0.16, 0, 0.27, 0, 2.83]
+    sfrd_p    = []
+    sfrd_m    = []
+    sfrd      = []    
+
+    for id in range(0,6) :
+      x  = 10** (logsfrd[id])
+      xp = 10** ( logsfrd[id] + err_p[id] )
+      xm = 10** ( logsfrd[id] - err_m[id] )
+      sfrd.append(x)
+      sfrd_p.append(xp-x)
+      sfrd_m.append(x-xm)
+
+    ax1.errorbar(z_arr, sfrd, yerr=[sfrd_m, sfrd_p] ,fmt='o' ,color='grey', label="Donnan(2022)+Harikane(2023)")
 
   #imgname = "sfr" + middlename + ".png"  
   imgname = "sfr_cmp.png"
@@ -597,9 +630,9 @@ def plot_proj_halo_gasdens(simdir, outnum, simtyp, numplot):
     imgname_z    =  simdir + "/halo_gasdens_proj_" + simtyp + "_"+outnum_char+ "_" + str(iplot) +".png"
 
     #p  = yt.ProjectionPlot(ds, L, ('gas', 'density'), weight_field=('gas', 'density'), width=(5.0*Rvir[iplot],"kpccm/h"),north_vector=north_vector)
-    p  = yt.ProjectionPlot(ds, "z", ('gas', 'density'), weight_field=('gas', 'density'), center=halocenter, width=(20.0*Rvir[iplot], "Mpccm/h"))
+    p  = yt.ProjectionPlot(ds, "z", ('gas', 'density'), weight_field=('gas', 'density'), center=halocenter, width=(10.0*Rvir[iplot], "Mpccm/h"))
     #p  = yt.ParticlePlot(ds, ("sink", "particle_position_x"), ("sink", "particle_position_y"), ("sink", "particle_mass"), center=halocenter, width=(5.0*Rvir[iplot], "Mpccm/h"))
-    p.annotate_particles(width=(20.0*Rvir[iplot], "Mpccm/h"),ptype='sink', p_size=5.0)
+    p.annotate_particles(width=(10.0*Rvir[iplot], "Mpccm/h"),ptype='sink', p_size=5.0)
     #p.set_unit(("sink", "particle_mass"), "Msun")
     #eps_fig = eps.single_plot(p)
     #eps_fig.circle(radius=0.2, loc=(0.5, 0.5))
@@ -658,6 +691,69 @@ def write_halos(simdir, outnum):
       file.write(line)
       if(ihalo < 10):
         print(ihalo+1, halo_posx[ihalo], halo_posy[ihalo], halo_posz[ihalo], Rvir[ihalo], halo_mass[ihalo],NumPart[ihalo])
+
+def volumefrac(simdir, outnum, lbox, t_frac):
+  Mpc  = 3.0856e24
+  h    = 0.67739997
+  Mpch = Mpc/h  
+
+  outnum_char = str(outnum).zfill(5)
+  outdir      = simdir + "/output_" +  outnum_char
+  if(os.path.exists(outdir)) :
+    print("outdir : ", outnum_char)
+    ds    = yt.load(outdir)
+    ad    = ds.all_data()
+    Z     = ds.current_redshift
+    aexp  = 1.0/(1.0+Z)
+    temp  = t_frac*np.array( ad[('gas', 'temperature')]  )
+    cvol  = np.array( ad[('gas', 'cell_volume')] )
+    ncell = len(temp)
+
+    volfrac = 0.0 
+    for icell in range(0, ncell) :
+      celldx  = pow(cvol[icell], 1.0/3.0)/(Mpch*lbox*aexp)
+      if( temp[icell] > 1e6 ) :
+        volfrac = celldx*celldx*celldx + volfrac
+      #print(- math.log2(celldx), volfrac)
+    print(outnum_char, Z, volfrac)
+    return[Z, volfrac]
+  else :
+    raise ValueError("My error: File" , outdir ,"does not exist")
+
+def give_diffsq(snapshot_1, snapshot_2) :
+    ds_1    = yt.load(snapshot_1)
+    ds_2    = yt.load(snapshot_2)
+    ad_1    = ds_1.all_data()
+    ad_2    = ds_2.all_data()
+    dens_1  = np.array( ad_1[('gas', 'density')]  )
+    dens_2  = np.array( ad_2[('gas', 'density')]  )
+    temp_1  = np.array( ad_1[('gas', 'temperature')]  )
+    temp_2  = np.array( ad_2[('gas', 'temperature')]  )
+    ncell_1 = len(temp_1)
+    ncell_2 = len(temp_2)
+
+    if( not(ncell_1 == ncell_2 )  ) :
+      raise ValueError("array lengths not same")
+    else :
+      sumsq_dens = 0.0
+      sumsq_temp = 0.0
+      for icell in range(0, ncell_1) :
+        sumsq_dens = sumsq_dens + (dens_1[icell] - dens_2[icell])*(dens_1[icell] - dens_2[icell])
+        sumsq_temp = sumsq_temp + (temp_1[icell] - temp_2[icell])*(temp_1[icell] - temp_2[icell])
+      print("sum of squares of density fields : ", sumsq_dens)
+      print("sum of squares of temperature fields : ", sumsq_temp)
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

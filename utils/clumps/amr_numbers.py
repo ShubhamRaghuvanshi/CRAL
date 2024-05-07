@@ -50,6 +50,7 @@ H0_sys = (H0*Kilo/Mpc)*unit_T*100.0
 
 G = G_cgs*unit_M*unit_T*unit_T/( unit_L*unit_L*unit_L )
 rho_crit0 = (3.0*H0_sys*H0_sys)/(8.0*pi*G)
+rho_crit0_cgs = rho_crit0*unit_rho
 
 print("G  = ", "{:e}".format(G) )
 print("rho_crit0 :", "{:e}".format(rho_crit0) )
@@ -66,7 +67,7 @@ Lz = Lx
 V = Lx*Ly*Lz
 
 levelmin = 7
-levelmax = 15
+levelmax = 12
 Nx = 2**levelmin
 Ny = Nx
 Nz = Nx
@@ -147,21 +148,26 @@ print('')
 '''
 
 print('----------------Sink and Resolution Numbers-------------------------')
+
+Z = 11.0
+aexp = 1.0/(1.0+Z)
+
 J = 0.5
 T = 10000.0
 ktotwothirds = (5.0*kB/(G_cgs*mH)) * pow(3.0/(4.0*pi), 3)
 ktoonethird  = math.sqrt(ktotwothirds)
-dx_cell_levelmax_cgs = dx_cell_levelmax*Mpc/h
+dx_cell_levelmax_cgs = aexp*dx_cell_levelmax*Mpc/h
 rho_Jeans_cgs = ktotwothirds*T/(dx_cell_levelmax_cgs*dx_cell_levelmax_cgs)
 rho_crit_cgs  = J*J*rho_Jeans_cgs
 R_Jeans_cgs   = ktoonethird * math.sqrt(T/rho_Jeans_cgs)
 R_Jeans_cgs   = R_Jeans_cgs/pow(4.0*pi/3.0, 1.0/3.0)
 n_Jeans_cgs   = rho_Jeans_cgs/mH
 
+nCOM = rho_crit0_cgs*h*h/(aexp*aexp*aexp*mH)
 
-#M_Jeans = rho_Jeans_cgs*dx_cell_levelmax_cgs*dx_cell_levelmax_cgs*dx_cell_levelmax_cgs
 
-M_Jeans = rho_Jeans_cgs* R_Jeans_cgs*R_Jeans_cgs*R_Jeans_cgs
+M_Jeans = rho_Jeans_cgs*dx_cell_levelmax_cgs*dx_cell_levelmax_cgs*dx_cell_levelmax_cgs
+#M_Jeans = rho_Jeans_cgs* R_Jeans_cgs*R_Jeans_cgs*R_Jeans_cgs
 M_Jeans = M_Jeans/Msun
 
 M_Sink  = (1.0 - J*J)*rho_Jeans_cgs*pow(dx_cell_levelmax_cgs, 3.0)
@@ -170,6 +176,7 @@ M_Sink  = M_Sink/Msun
 print("rho_Jeans_cgs", "{:e}".format(rho_Jeans_cgs)   )
 print("R_Jeans_cgs=", "{:e}".format(R_Jeans_cgs)   )
 print("n_Jeans_cgs =", "{:e}".format(n_Jeans_cgs)   )
+print("nCOM_cgs =", "{:e}".format(nCOM)   )
 print("M_Jeans=", "{:e}".format(M_Jeans), "Msun"   )
 print("M_Sink (J=", J, ") =", "{:e}".format(M_Sink), "Msun"   )
 print("R_gal_Kpc=", "{:e}".format(R_Jeans_cgs/Kpc)   )
@@ -179,7 +186,7 @@ rho_star_cgs = rho_Jeans_cgs/10.0
 M_star  = rho_star_cgs*pow(dx_cell_levelmax_cgs, 3.0)
 M_star  = M_star/Msun
 
-print("M_star (J=", J, ") =", "{:e}".format(M_star), "Msun"   )
+print("M_star =", "{:e}".format(M_star), "Msun"   )
 
 print('----------------Typical BH numbers-------------------------')
 M_seed  = 3.7e6 
@@ -197,16 +204,44 @@ print("rho_bh_cgs : ", rho_bh_cgs)
 print("n_bh_cgs : ", n_bh_cgs)
 
 
-#n_sink_cgs  = 0.01
-#rho_sink_cgs  = n_sink_cgs*mH
+h = 0.707
+Mpc = 3.0856e24
+Msun = 1.988e33
+mtotgrid = 7.65954e+13
 
+z1 = 11.9
+z2 = 11.7
+a1 = 1.0/(1.0 + z1)
+a2 = 1.0/(1.0 + z2)
+m1 = 1.937E-08
+m2 = 1.937E-07
 
-#print("d_sink_cgs  =", "{:e}".format(d_sink_cgs)   )
-#print('V_cell at level ', levelmax, ' = ', "{:e}".format(V_cell_levelmax) , "h^-3 Mpc^3 " )
-#min((d-d_thres/4.0)*dx_loc**3,Mseed*2d33/scale_m)
-#at d=1 e-22 T=10000
+m1 = m1 * mtotgrid
+m2 = m2 * mtotgrid
 
+print(m1/1e6, m2)
 
+scale_t1 = a1*a1 / (h*1e7/Mpc)
+scale_t2 = a2*a2 / (h*1e7/Mpc)
+ 
+t1 = -9.37237 * scale_t1/yr
+t2 = -9.36434 * scale_t2/yr
+
+dt  = t2 - t1
+dm  = m2-m1
+
+dm = 200000.0
+
+#t2 = 4.06521e+08
+#t1 = 4.05198e+08
+
+Lbox = 10.0
+scale_l =  Lbox  / h
+scale_v = scale_l*scale_l*scale_l
+
+sfrmin = dm/(dt*scale_v)
+
+print("FFF : ", dm/dt, dm/(dt*scale_v), dt/1e6)
 
 
 

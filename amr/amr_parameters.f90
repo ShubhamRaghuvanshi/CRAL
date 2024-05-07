@@ -1,3 +1,5 @@
+
+
 module amr_parameters
 
   ! Define real types
@@ -160,8 +162,8 @@ module amr_parameters
   real(dp)::T2_star=0                             ! Typical ISM polytropic temperature
   real(dp)::g_star =1.6d0                         ! Typical ISM polytropic index
   real(dp)::jeans_ncells=-1                       ! Jeans polytropic EOS
-  real(dp)::del_star=200                          ! Minimum overdensity to define ISM
-  real(dp)::eta_sn =0                             ! Supernova mass fraction
+  real(dp)::del_star=0                          ! Minimum overdensity to define ISM
+  real(dp)::eta_sn = 0.313714                            ! Supernova mass fraction
   real(dp)::eta_ssn=0.95d0                        ! Single supernova ejected mass fraction (sf_imf=.true. only)
   real(dp)::yield  =0                             ! Supernova yield
   real(dp)::f_ek   =1                             ! Supernovae kinetic energy fraction (only between 0 and 1)
@@ -178,7 +180,7 @@ module amr_parameters
   real(dp)::t_sne =10                             ! Supernova blast time
   real(dp)::J21    =0                             ! UV flux at threshold in 10^21 units
   real(dp)::a_spec =1                             ! Slope of the UV spectrum
-  real(dp)::beta_fix=0                            ! Pressure fix parameter
+  real(dp)::beta_fix=0                           ! Pressure fix parameter
   real(dp)::kappa_IR=0                            ! IR dust opacity
 !  real(dp)::ind_rsink=4                           ! Number of cells defining the radius of the sphere where AGN feedback is active
   real(dp)::ir_eff=0.75d0                         ! efficiency of the IR feedback (only when ir_feedback=.true.)
@@ -360,7 +362,7 @@ module amr_parameters
   ! Allow increasing refinement for constant physical resolution
   logical::constant_physical_resolution=.true.
   
-  character(len=10)::feedback_model='thermal'     ! 'mechanical', 'agertz', 'mom2', 'kinetic'
+  character(len=10)::feedback_model=''     ! 'mechanical', 'agertz', 'mom2', 'kinetic'
 
   ! Taysun Kimm's Mechanical feedback stuff:
   ! Efficiency of stellar feedback energy used to heat up/blow out the gas:
@@ -382,7 +384,7 @@ module amr_parameters
   real(dp)::fstar_min=1d0                         ! Mstar,min = nH*dx_min^3*fstar_min
   real(dp)::M_SNII=10d0                           ! Mean progenitor mass of the TypeII SNe
   real(dp)::sf_lam=-1.                            ! Jeans length criterion for Thermo-turbulent SF
-  logical::sf_lmax=.false.                        ! Form stars only on maximum allowed level
+  logical::sf_lmax=.true.                        ! Form stars only on maximum allowed level
   character(len=8 )::star_imf=''                  ! salpeter,kroupa,(chabrier)
   real(dp)::n_gmc=1D-1                            ! Density above which Hopkins and Cen SF routines are evaluated
   integer ::nsn2mass=-1                           ! Star particle mass in units of the number of SN
@@ -469,7 +471,7 @@ module amr_parameters
   real(dp)::mloadAGN=1d2      ! Mass loading factor of the jet
   real(dp)::f_bondi=1d0       ! Fraction of the Bondi rate
   real(dp)::ind_rsink=4       ! Number of cells defining the radius of the sphere where AGN feedback is active
-  real(dp)::rAGN   =0.0D0     ! AGN superbubble radius in kpc
+  real(dp)::rAGN   =1.2D0     ! AGN superbubble radius in kpc
   real(dp)::r_gal  =1.0d2     ! SMBH sphere radius of influence in kpc
   real(dp)::rmerge=1.0d0      ! Number of dx_min to allow for BH coalescence
   real(dp)::sigmav_max=10d15  ! Maximum relative velocity in the Bondi accretion rate in kpc

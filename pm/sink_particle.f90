@@ -34,7 +34,7 @@ subroutine create_sink
     call get_rho_star(ilevel)
   enddo
 
-  if(nsink<100)then
+  if(nsink<1000)then
     ! Create new sink particles
     ! and attach all the particles to the grid at level 1
     call make_sink(nlevelmax)
@@ -219,7 +219,7 @@ subroutine make_sink(ilevel)
 
 #if NDIM==3
 
-  if(myid==1) write(*,*) "Convert hydro variables to primitive variables", nsink
+  !if(myid==1) write(*,*) "Convert hydro variables to primitive variables", nsink
   !------------------------------------------------
   ! Convert hydro variables to primitive variables
   !------------------------------------------------
@@ -274,7 +274,7 @@ subroutine make_sink(ilevel)
   !------------------------------
   ! call quenching(ilevel)
 
-  if(myid==1) write(*,*) "Compute number of new sinks", nsink, "rho_crit :", n_sink*1.6735575e-24
+  !if(myid==1) write(*,*) "Compute number of new sinks", nsink, "rho_crit :", n_sink*1.6735575e-24
   !----------------------------
   ! Compute number of new sinks
   !----------------------------
@@ -307,7 +307,7 @@ subroutine make_sink(ilevel)
            d_thres=d_jeans
 
            ! User defined density threshold
-           d_thres=dd_sink
+           !d_thres=dd_sink
 
            !Skip at very high redshift
            !if(aexp<1d-2)ok(i)=.false.
@@ -323,9 +323,15 @@ subroutine make_sink(ilevel)
 !!$        ! Check if the star ratio is higher than a certain fraction
 !!$        if(star.and.star_ratio<star_ratio_floor)ok(i)=.false.
            ! Check if the density is higher than star/sink formation threshold
-           if(d    <max(d_star, dd_sink) )ok(i)=.false.
+           if(d < max(d_star, dd_sink) )ok(i)=.false.
            ! Check if gas is Jeans unstable
-           if(d    <d_thres)ok(i)=.false.
+           if(d < d_jeans)ok(i)=.false.
+
+           !shubh 
+           ! Check if gas density exceeds the User defined threshold
+           if(d < dd_sink)ok(i)=.false.
+           !shubh 
+
            ! Quenching criterion
            !!!!!!!if(flag2(ind_cell(i))==1)ok(i)=.false.
 
@@ -333,7 +339,8 @@ subroutine make_sink(ilevel)
            ! Check if the mass criterion will be met
            !if(myid ==1) write(*,*) "Check if the mass criterion will be met"
            if (force_exact_mseed) then
-              if ((d-d_thres/4.0)*dx_loc**3 < Mseed*2d33/scale_m) ok(i)=.false.
+              if ((d-dd_sink/4.0)*dx_loc**3 < Mseed*2d33/scale_m) ok(i)=.false.
+              !if ((d-d_jeans)*dx_loc**3 < Mseed*2d33/scale_m) ok(i)=.false.
            endif
            ! /ENFORCE MASS CRITERION
 
@@ -394,7 +401,7 @@ subroutine make_sink(ilevel)
   ntot_tmp=ntot
 #endif
   !write(*,*) "LOCAL Check multiple sink creation", myid, ntot
-  if(myid==1) write(*,*) "Check multiple sink creation", nsink, ntot_tmp
+  !if(myid==1) write(*,*) "Check multiple sink creation", nsink, ntot_tmp
 
   allocate(point2flag2(1:ntot))
   allocate(x_tmp(1:ntot_tmp,1:3),dens_tmp(1:ntot_tmp),flag_tmp(1:ntot_tmp))
@@ -408,8 +415,6 @@ subroutine make_sink(ilevel)
      ntot_sink_cpu(icpu)=ntot_sink_cpu(icpu-1)+ntot_sink_all(icpu)
   end do
 #endif
-
-  
 
   if(myid.gt.1)then
      izero_myid=ntot_sink_cpu(myid-1)
@@ -455,7 +460,7 @@ subroutine make_sink(ilevel)
   flag_tmp=flag_tmp_all
   deallocate(x_tmp_all,dens_tmp_all,flag_tmp_all)
 #endif
-  if(myid==1) write(*,*) "Checking pairs of distances ", ntot_tmp, "    ", ntot_tmp*(ntot_tmp-1)/2
+  !if(myid==1) write(*,*) "Checking pairs of distances ", ntot_tmp, "    ", ntot_tmp*(ntot_tmp-1)/2
   do i=1,ntot_tmp
      if(flag_tmp(i).eq.1)then
         x=x_tmp(i,1);y=x_tmp(i,2);z=x_tmp(i,3)
@@ -629,13 +634,17 @@ subroutine make_sink(ilevel)
            ! Jeans length related density threshold
            temp=max(e*(gamma-1.0),smallc**2)
            d_jeans=temp*3.1415926/(4.0*dx_loc)**2/factG
-           d_thres=d_jeans
+           !d_thres=d_jeans
            !d_thres=0.25d0*d
 
            ! User defined density threshold
-           !d_thres=dd_sink
+           dd_sink=n_sink/scale_nH
+           d_thres=dd_sink
 
            msink_new (index_sink)=min((d-d_thres/4.0)*dx_loc**3,Mseed*2d33/scale_m)
+           if(msink_new (index_sink) < 0 ) then 
+            write(*,*) "NEGATIVE MASS WARNING : Mass of the new sink ", d, d_thres,  dx_loc**3, Mseed, scale_m
+           endif 
            dMsmbh_new(index_sink)=0d0
            Esave_new (index_sink)=0d0
            Efeed_new (index_sink)=0d0
@@ -824,6 +833,9 @@ subroutine make_sink(ilevel)
         tsink(isink) =tsink_all(isink)
         idsink(isink)=idsink_all(isink)
         msink(isink) =msink_all(isink)
+        if(msink(isink) < 0 .and. myid == 1) then 
+          write(*,*) "NEGATIVE WARNING : Particles dynamical friction (HP)"
+        endif
         dMsmbh(isink)=dMsmbh_all(isink)
         Esave (isink)=Esave_all (isink)
         Efeed(isink)=Efeed_all(isink)
@@ -1068,7 +1080,7 @@ if (MC_tracer) then
      endif
      !YDspin----------------------------------------------------
      if(msink_new(igrp).ge.msink(isink))then
-        if(msink(isink).eq.0d0)then
+        if(msink(isink).le.0d0)then
            write(*,*)'Problem in merge_sink for spins, msink=0'
            stop
         endif
@@ -1236,7 +1248,10 @@ if (MC_tracer) then
      end if
      !/Particles dynamical friction (HP)
 
-     msink_new (igrp)=msink_new (igrp)+msink (isink)
+     msink_new(igrp)=msink_new(igrp)+msink (isink)
+     if(msink_new(igrp) < 0 ) then 
+     write(*,*) "NEGATIVE WARNING:  HP" , msink_new(igrp),msink (isink)
+     endif 
      dMsmbh_new(igrp)=dMsmbh_new(igrp)+dMsmbh(isink)
      Esave_new (igrp)=Esave_new (igrp)+Esave (isink)
      xx=xsink(isink,1)-xsink(int(oksink_new(igrp)),1)
@@ -1792,6 +1807,8 @@ subroutine bondi_hoyle(ilevel)
   real(dp)::factG,pi
   real(dp)::RandNum,phi,Rrand,SS,CC,UU
   integer ,dimension(1:ncpu,1:IRandNumSize)::allseed
+
+  !if(myid==1) write(*,*) "Entering bondi_Hoyle for level : ", ilevel
 
   if(numbtot(1,ilevel)==0)return
   if(verbose)write(*,111)ilevel

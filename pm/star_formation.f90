@@ -197,7 +197,7 @@ subroutine star_formation(ilevel)
      ! ISM density threshold from H/cc to code units    
      mstar      = n_star/(scale_nH*aexp**3)*vol_min
      fstar_min  = mstar_nsn/mstar
-     if(myid==1) write(*,*) ">>>TKNOTE: Mstar,min,eta,N_SN,M_SN=",mstar_nsn*scale_msun,fstar_min,eta_sn,nsn2mass,M_SNII
+     if(myid==1) write(*,*) ">>>TKNOTE: Mstar,min=",mstar_nsn*scale_msun,fstar_min,nsn2mass,M_SNII,eta_sn
   endif
 
   !tracer 
@@ -516,7 +516,7 @@ subroutine star_formation(ilevel)
   if(myid==1)then
      if(ntot_all.gt.0)then
         write(*,'(" Level=",I6," New star=",I6," Tot=",I10," Mass=",1PE10.3," Lost=",0PF5.1,"%")')&
-             & ilevel,ntot_all,nstar_tot,mtot_all,mlost_all/(mlost_all+mtot_all)*100.
+             & ilevel,ntot_all,nstar_tot,mtot_all*scale_msun,mlost_all/(mlost_all+mtot_all)*100.
      endif
   end if
 

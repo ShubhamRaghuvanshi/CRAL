@@ -391,15 +391,6 @@ subroutine write_sink_props
       msink_total = msink_total + msink(isink)
     end do 
 
-    if(msink_total < 0) then 
-      write(*,*) "Negative mass sink", nsink
-      do isink=1,nsink
-        write(*,*) "msink :", isink, msink(isink)
-      end do 
-      call clean_stop
-    endif  
-
-
     do isink=1,nsink
       sinkid = idsink(isink)
       call title(sinkid,sinknum_char)
@@ -415,6 +406,15 @@ subroutine write_sink_props
     enddo   
     close(346)
   endif 
+
+  if(msink_total < 0) then 
+    write(*,*) "Negative mass sink", nsink
+    do isink=1,nsink
+      write(*,*) "msink :", isink, idsink(isink), msink(isink)
+    end do 
+    call clean_stop
+  endif  
+
 end subroutine write_sink_props
 
 #endif
